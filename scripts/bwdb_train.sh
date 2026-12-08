@@ -13,6 +13,10 @@ PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 CHECKPOINT_ROOT="${CHECKPOINT_ROOT:-${PROJECT_ROOT}/logs}"
 # First stage to run (1, 2 or 3); later stages pick up the previous stage's last.ckpt
 START_STAGE="${START_STAGE:-1}"
+case "${START_STAGE}" in
+    1|2|3) ;;
+    *) echo "Error: START_STAGE must be 1, 2 or 3, got '${START_STAGE}'." >&2; exit 1 ;;
+esac
 export PROJECT_ROOT
 cd "${PROJECT_ROOT}" || exit 1
 PYTHON_SCRIPT="src/train.py"
@@ -61,6 +65,10 @@ get_last_ckpt() {
     local search_dir="${CHECKPOINT_ROOT}/${task_name}/runs/"
 
     # Sort reverse alphabetically to get the latest run
+    if [ ! -d "${search_dir}" ]; then
+        echo "Error: No runs directory at ${search_dir}"
+        exit 1
+    fi
     local recent_run=$(ls -d "${search_dir}"* 2>/dev/null | sort -r | head -1)
     
     if [ -z "$recent_run" ]; then
@@ -93,39 +101,41 @@ run_stage() {
     echo "----------------------------------------------------------------"
 
     # Base command construction
-    local CMD="python ${PYTHON_SCRIPT} \
-        ${BASE_DATA_CONF} \
-        trainer.devices=${GPUS} \
-        task_name=${task_name} \
-        ${LOGGER} \
-        +trainer.num_sanity_val_steps=0 \
-        data.max_num_atoms=${atoms} \
-        data.dynamic.max_num_atoms_square=${square} \
-        trainer.max_epochs=${epochs} \
-        model.training_args.lr_scheduler=af3 \
-        model.token_s=${TOKEN_S} \
-        model.token_z=${TOKEN_Z} \
-        model.flow_model_args.token_transformer_heads=${TOKEN_HEAD}"
+    local -a CMD=(python "${PYTHON_SCRIPT}"
+        "${BASE_DATA_CONF}"
+        "trainer.devices=${GPUS}"
+        "task_name=${task_name}"
+        "${LOGGER}"
+        "+trainer.num_sanity_val_steps=0"
+        "data.max_num_atoms=${atoms}"
+        "data.dynamic.max_num_atoms_square=${square}"
+        "trainer.max_epochs=${epochs}"
+        "model.training_args.lr_scheduler=af3"
+        "model.token_s=${TOKEN_S}"
+        "model.token_z=${TOKEN_Z}"
+        "model.flow_model_args.token_transformer_heads=${TOKEN_HEAD}")
 
     # (Optional) Resume from ckpt for pretraining stage
     if [ ! -z "$manual_ckpt" ]; then
         echo "Resuming from manual checkpoint: ${manual_ckpt}"
-        CMD="${CMD} resume_ckpt_path=${manual_ckpt}"
+        CMD+=("resume_ckpt_path=${manual_ckpt}")
         
     # Detect checkpoint from previous stage
     elif [ ! -z "$prev_task_name" ]; then
         echo "Searching for checkpoint from previous stage: ${prev_task_name}..."
-        local ckpt_path=$(get_last_ckpt "$prev_task_name")
+        local ckpt_path
+        ckpt_path=$(get_last_ckpt "$prev_task_name") || exit 1
         echo "Found checkpoint: ${ckpt_path}"
-        CMD="${CMD} pretrained_ckpt_path=${ckpt_path}"
+        CMD+=("pretrained_ckpt_path=${ckpt_path}")
     fi
 
     # Execute the command
-    echo "Executing: ${CMD}"
-    eval $CMD
+    echo "Executing: ${CMD[*]}"
+    "${CMD[@]}"
+    local cmd_status=$?
     
     # Check if the run was successful
-    if [ $? -ne 0 ]; then
+    if [ "${cmd_status}" -ne 0 ]; then
         echo "CRITICAL FAILURE: Stage ${stage_num} failed. Stopping pipeline."
         exit 1
     fi

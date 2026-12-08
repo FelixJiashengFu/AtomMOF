@@ -152,6 +152,13 @@ dmypy.json
 *.h5
 *.tar
 *.tar.gz
+*.ckpt
+*.pt
+*.pth
+*.pkl
+wandb/
+.env.*
+!.env.example
 
 # Lightning-Hydra-Template
 configs/local/default.yaml

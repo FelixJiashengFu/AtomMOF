@@ -19,6 +19,25 @@ if not zeo_path_env:
 ZEO_PATH = Path(zeo_path_env)
 
 
+def _run_zeo(args):
+    """Run Zeo++ and fail loudly on error.
+
+    Without ``check=True`` a failed run left the previous output file in
+    place and the parsers below silently reported stale numbers for the
+    wrong structure.
+    """
+    if not ZEO_PATH.is_file():
+        raise FileNotFoundError(
+            f"Zeo++ executable not found at '{ZEO_PATH}'. "
+            "Point ZEO_PATH at the zeo++ ``network`` binary."
+        )
+    try:
+        subprocess.run([str(ZEO_PATH), *args], check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+        detail = (e.stderr or "").strip()[-500:] or (e.stdout or "").strip()[-500:]
+        raise RuntimeError(f"Zeo++ failed (exit {e.returncode}) for args {args}: {detail}") from e
+
+
 class ZeoSimulation:
     def __init__(self, cif_file):
         self.sorbent_file = cif_file
@@ -71,7 +90,7 @@ def calculate_pld(simulation, zeo_output_path=None):
         zeo_output_path = os.getcwd() + "/temp/zeo_output.cssr"
 
     # call Zeo++ to calculate pore dimensions
-    subprocess.run([ZEO_PATH, "-ha", "-res", zeo_output_path, simulation.sorbent_file])
+    _run_zeo(["-ha", "-res", zeo_output_path, simulation.sorbent_file])
 
     # retrieve PLD from Zeo++ output
     with open(zeo_output_path, "r") as zeo_output:
@@ -99,9 +118,8 @@ def calculate_accessible_sa(
         zeo_output_path = os.getcwd() + "/temp/zeo_output.cssr"
 
     # call Zeo++ to find accessible surface area
-    subprocess.run(
+    _run_zeo(
         [
-            ZEO_PATH,
             "-ha",
             "-sa",
             str(probe_radius),
@@ -149,9 +167,8 @@ def calculate_volume(
         zeo_output_path = os.getcwd() + "/temp/zeo_output.cssr"
 
     # call Zeo++
-    subprocess.run(
+    _run_zeo(
         [
-            ZEO_PATH,
             "-vol",
             str(probe_radius),
             str(probe_radius),

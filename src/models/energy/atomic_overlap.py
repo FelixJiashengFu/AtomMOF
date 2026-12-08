@@ -25,7 +25,7 @@ class AtomicOverlapEnergy(nn.Module):
             try:
                 z = Element(symbol).Z
                 radii[z] = radius
-            except:
+            except Exception:
                 pass # Skip unknown symbols like "C_1"
         return radii
     

@@ -18,6 +18,7 @@ from pymatgen.analysis.structure_matcher import StructureMatcher
 
 from src.data.const import block_type_ids
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.evaluation._io import load_prediction_file
 
 ADSORBATE = block_type_ids['ADSORBATE']
 
@@ -214,7 +215,7 @@ def main(args):
 
     # Load model predictions
     model_pred_path = Path(args.model_pred_path)
-    prediction_list = torch.load(model_pred_path, map_location='cpu')
+    prediction_list = load_prediction_file(model_pred_path)
     prediction_list = [to_numpy_dict(pred) for pred in prediction_list]
 
     # Infer samples if not provided
