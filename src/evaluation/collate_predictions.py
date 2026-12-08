@@ -86,7 +86,7 @@ def split_batch_predictions(batch_predictions, batch_indices):
         }
 
         if true_coords is not None:
-            sample_predictions['true_coords'] = true_coords[i][mask] # (N, 6)
+            sample_predictions['true_coords'] = true_coords[i][mask] # (N, 3)
         if true_lattices is not None:
             sample_predictions['true_lattice'] = true_lattices[i] # (6,)
             

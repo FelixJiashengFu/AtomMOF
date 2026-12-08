@@ -1,4 +1,5 @@
 import pickle
+import warnings
 from pathlib import Path
 from typing import Optional
 
@@ -32,6 +33,15 @@ class BWDBDataset(torch.utils.data.Dataset):
         self.random_transform = random_transform
         self.optimal_transport = optimal_transport
         self.split = Path(lmdb_path).stem.split('_')[-1]
+
+        if self.optimal_transport:
+            warnings.warn(
+                "optimal_transport=True permutes only the target coordinates among atoms of the same "
+                "element (across building blocks), while ref_pos, bonds and block indices keep their "
+                "order, so atoms can be paired with targets of a different block. It is off in the "
+                "released configs; use it only if you know this is what you want.",
+                stacklevel=2,
+            )
 
         self.keys = []
         self.num_units = None

@@ -10,15 +10,26 @@ from fairchem.core.datasets.atomic_data import AtomicData
 
 from src.evaluation.cell import cell_matrix
 
+import os
+from pathlib import Path
+
+# Default MLIP checkpoint; override with steering_args.mlip_ckpt_path or $ATOMMOF_MLIP_CKPT
 ESEN_CKPT_PATH = "logs/esen_sm_odac25_full.pt"
 
 
 class MLIPEnergy(nn.Module):
-    def __init__(self, data: str, device: str = "cuda"):
+    def __init__(self, data: str, device: str = "cuda", ckpt_path: Optional[str] = None):
         super().__init__()
         self.data = data  # dataset name: decides the cell orientation (src/evaluation/cell.py)
         self.device = device
-        self.predictor = load_predict_unit(ESEN_CKPT_PATH, device=device)
+        ckpt_path = ckpt_path or os.environ.get("ATOMMOF_MLIP_CKPT") or ESEN_CKPT_PATH
+        if not Path(ckpt_path).is_file():
+            raise FileNotFoundError(
+                f"MLIP checkpoint not found at '{ckpt_path}'. Download esen_sm_odac25_full.pt from "
+                "https://huggingface.co/facebook/ODAC25 and pass its path as "
+                "predict_args.steering_args.mlip_ckpt_path (or set $ATOMMOF_MLIP_CKPT)."
+            )
+        self.predictor = load_predict_unit(str(ckpt_path), device=device)
 
     def convert_to_atomic_data(self, cart_coords: Tensor, lattice_params: Tensor, atomic_numbers: Tensor, atom_mask: Tensor) -> List[AtomicData]:
         # Convert to numpy

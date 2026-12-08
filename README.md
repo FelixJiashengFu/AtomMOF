@@ -2,6 +2,8 @@
 
 [![arXiv](https://img.shields.io/badge/arXiv-2602.07351-b31b1b.svg)](https://www.arxiv.org/abs/2602.07351)
 
+> **Fork of [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF).** 本 fork 的加固改动（缺陷修复、新选项、测试与 CI）见 / Hardening changes in this fork (bug fixes, new options, tests and CI): [FORK_CHANGES.md](FORK_CHANGES.md).
+
 <!-- Add any additional badges here, e.g.: -->
 <!-- [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) -->
 

@@ -24,6 +24,6 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install "numpy>=2.0,<2.3" einops einx jaxtyping "lightning==2.5.4" torchmetrics \
             "pymatgen==2024.10.22" ase scipy pebble joblib pandas tqdm lmdb \
-            "hydra-core==1.3.2" rich rootutils pytest
+            "hydra-core==1.3.2" "hydra-colorlog==1.2.0" rich rootutils pytest
       - name: Run tests
         run: python -m pytest -q tests
