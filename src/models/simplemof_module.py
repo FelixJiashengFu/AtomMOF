@@ -99,6 +99,7 @@ class SimpleMOFModule(LightningModule):
         multiplicity_flow_sample: int = 1,
         num_sampling_steps: Optional[int] = None,
         use_sde_coords: bool = False,
+        correct_sde_score: bool = False,
         center_during_sampling: bool = True,
         refine_final: bool = False,
         return_trajectory: bool = False,
@@ -130,6 +131,7 @@ class SimpleMOFModule(LightningModule):
                     num_sampling_steps=num_sampling_steps,
                     multiplicity=multiplicity_flow_sample,
                     use_sde_coords=use_sde_coords,
+                    correct_sde_score=correct_sde_score,
                     center_coords=center_during_sampling,
                     refine_final=refine_final,
                     return_trajectory=return_trajectory,
@@ -243,8 +245,15 @@ class SimpleMOFModule(LightningModule):
         self.validation_step_outputs.append(return_dict)
 
     def on_validation_epoch_end(self) -> None:
-        # This hook only runs on rank 0 when using DDP
-        # The 'outputs' argument is a list of dictionaries from every validation_step
+        # This hook runs on every rank. Structure matching is done on rank 0 only (on rank 0's
+        # shard of the validation set), but every rank must drop its stored outputs, otherwise
+        # the other ranks keep accumulating GPU tensors from epoch to epoch.
+        try:
+            self._match_validation_outputs()
+        finally:
+            self.validation_step_outputs.clear()
+
+    def _match_validation_outputs(self) -> None:
         if self.global_rank == 0:
             # Filter out None
             valid_outputs = [out for out in self.validation_step_outputs if out is not None]
@@ -326,7 +335,6 @@ class SimpleMOFModule(LightningModule):
             # Reset metrics for next epoch
             self.val_match_rate.reset()
             self.val_rmsd.reset()
-            self.validation_step_outputs.clear() # free memory
 
     def _steering_args(self) -> Optional[dict[str, Any]]:
         steering_args = self.predict_args.get('steering_args', None)
@@ -342,6 +350,7 @@ class SimpleMOFModule(LightningModule):
                 batch,
                 num_sampling_steps=self.predict_args['sampling_steps'],
                 use_sde_coords=self.predict_args['use_sde_coords'],
+                correct_sde_score=self.predict_args.get('correct_sde_score', False),
                 center_during_sampling=self.predict_args['sampling_center_coords'],
                 refine_final=self.predict_args['refine_final'],
                 steering_args=self._steering_args(),

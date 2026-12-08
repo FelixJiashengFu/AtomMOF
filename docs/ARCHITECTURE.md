@@ -450,6 +450,10 @@ AdamW, learning rate $`10^{-4}`$, no weight decay, gradient clipping at 10. `con
 
 ## 7 细读发现与勘误 Careful-read findings and errata
 
+> 本节描述的是**上游**代码（`6062a73`）。本 fork 已修复 B1–B12（B6 只加警告），并为 E12 提供开关 `predict_args.correct_sde_score`，见 [FORK_CHANGES.md](../FORK_CHANGES.md)。
+>
+> This section describes the **upstream** code (`6062a73`). This fork fixes B1–B12 (B6 only gets a warning) and adds a switch for E12, `predict_args.correct_sde_score`; see [FORK_CHANGES.md](../FORK_CHANGES.md).
+
 ### 7.1 论文与代码不一致 / Paper vs code
 
 | # | 论文 Paper | 代码 Code | 影响 Impact |

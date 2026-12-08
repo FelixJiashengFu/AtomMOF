@@ -26,6 +26,9 @@ predict_args:
   sampling_center_coords: true
   refine_final: false
   use_sde_coords: false
+  # Divide the SDE score by the prior variance (sigma = 3 A) so the SDE keeps the ODE's marginals.
+  # false = original behaviour (the released results); true = mathematically consistent SDE.
+  correct_sde_score: false
   steering_args:
     fk_steering: false
     fk_lambda: 2.0
@@ -35,6 +38,8 @@ predict_args:
     potential_mode: "immediate" # ["immediate", "difference", "max", "sum"]
     num_particles: 8
     tolerance: 0.8
+    # MLIP checkpoint for energy_fn=mlip (or set $ATOMMOF_MLIP_CKPT)
+    mlip_ckpt_path: logs/esen_sm_odac25_full.pt
 
 # Data configuration
 data:

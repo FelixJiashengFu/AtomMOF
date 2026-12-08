@@ -2,13 +2,13 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn import Module
-from lightning.pytorch.utilities import rank_zero_info
+from lightning.pytorch.utilities import rank_zero_info, rank_zero_warn
 
 from src.models.loss.mic_dist import mic_pairwise_dist
-from src.models.energy import AtomicOverlapEnergy, MLIPEnergy
+from src.models.energy.atomic_overlap import AtomicOverlapEnergy
 from src.models.simple.layers import AtomAttentionEncoder, AtomAttentionDecoder, TokenTransformer
 from src.models.modules.utils import LinearNoBias, center_random_augmentation, default
-from src.data.prior.prior_sampler import PriorSampler
+from src.data.prior.prior_sampler import CartCoordsSampler, PriorSampler
 
 
 class FlowModule(nn.Module):
@@ -314,8 +314,19 @@ class AtomFlowMatching(Module):
             'angle_loss': angle_loss,
         }
     
+    def coord_prior_std(self) -> float:
+        """Standard deviation of the Gaussian coordinate prior (CartCoordsSampler.variance is a std)."""
+        for sampler in getattr(self.prior_sampler, "samplers", []):
+            if isinstance(sampler, CartCoordsSampler):
+                return float(sampler.variance)
+        return 1.0
+
     def get_score_from_velocity(self, vt, xt, t, atom_mask) -> torch.Tensor:
         """Convert velocity to score function.
+
+        NOTE: this is the score for a unit-variance prior. For x_t = (1-t) x_0 + t x_1 with
+        x_0 ~ N(0, sigma^2 I) the true score is this value divided by sigma^2; see
+        `correct_sde_score` in `sample`.
 
         Args:
             vt: Velocity tensor of shape (B, N, 3)
@@ -369,6 +380,7 @@ class AtomFlowMatching(Module):
         num_sampling_steps: int | None = None,
         multiplicity: int = 1,
         use_sde_coords: bool = False,
+        correct_sde_score: bool = False,
         center_coords: bool = True,
         refine_final: bool = False,
         return_trajectory: bool = False,
@@ -395,9 +407,16 @@ class AtomFlowMatching(Module):
             The number of samples to generate per input, by default 1.
         center_coords : bool, optional
             If True, the coordinates will be centered after each sampling step. Defaults to True.
+        use_sde_coords : bool, optional
+            If True, coordinates follow the SDE with g(t)^2 = (1 - t) / 2 instead of the ODE.
+        correct_sde_score : bool, optional
+            If True, divide the score by sigma^2, the variance of the coordinate prior, so that the
+            SDE has the same marginals as the ODE. False (default) keeps the original behaviour,
+            which uses the unit-variance score with a sigma = 3 A prior (score 9x too large) and is
+            what the released results were produced with.
         refine_final : bool, optional
             If True, a final refinement step will be performed by passing the
-            t=1 state through the model once more. Defaults to True.
+            t=1 state through the model once more. Defaults to False.
         return_trajectory : bool, optional
             If True, the full coordinate and lattice trajectories from t=0 to t=1
             will be returned in the output dictionary. Defaults to False.
@@ -441,7 +460,13 @@ class AtomFlowMatching(Module):
                     tolerance=steering_args["tolerance"],
                 ).to(self.device)
             elif energy_fn == "mlip":
-                potential_fn = MLIPEnergy(data=steering_args['data'], device='cuda')
+                # Imported here so that fairchem is only needed when MLIP steering is used
+                from src.models.energy.mlip import MLIPEnergy
+                potential_fn = MLIPEnergy(
+                    data=steering_args['data'],
+                    device=str(self.device),
+                    ckpt_path=steering_args.get('mlip_ckpt_path'),
+                )
             else:
                 raise ValueError(f"Unknown energy function: {energy_fn}")
 
@@ -455,6 +480,21 @@ class AtomFlowMatching(Module):
         batch_size = atom_mask.shape[0]
         num_atoms = atom_mask.shape[1]
         timesteps = torch.linspace(0.0, 1.0, num_steps + 1, device=self.device)
+
+        if is_steering:
+            num_resampling = sum(
+                1 for i in range(num_steps)
+                if timesteps[i] >= fk_start_time and i % resampling_interval == 0
+            )
+            if num_resampling == 0:
+                rank_zero_warn(
+                    f"FK steering is enabled but no step satisfies t >= {fk_start_time} and "
+                    f"i % {resampling_interval} == 0 with {num_steps} sampling steps, so particles are "
+                    "never resampled (only the lowest-energy pick at the end remains). "
+                    "Use more sampling steps (e.g. 200), an earlier fk_start_time or a smaller interval."
+                )
+
+        score_scale = 1.0 / self.coord_prior_std() ** 2 if correct_sde_score else 1.0
 
         # Dummy data dict for correct sampling shape
         sampler_data = {
@@ -575,6 +615,7 @@ class AtomFlowMatching(Module):
                 score_coords = self.get_score_from_velocity(
                     flow_coords, atom_coords_t, t.item(), atom_mask
                 )
+                score_coords = score_scale * score_coords
                 drift = flow_coords + 0.5 * g2 * score_coords
 
                 # Sample noise

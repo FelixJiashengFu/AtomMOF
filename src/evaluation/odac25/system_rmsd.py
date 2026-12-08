@@ -16,6 +16,11 @@ from pymatgen.core import Structure
 from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.analysis.structure_matcher import StructureMatcher
 
+from src.data.const import block_type_ids
+from src.evaluation.cell import cell_matrix, DATASETS
+
+ADSORBATE = block_type_ids['ADSORBATE']
+
 
 def to_numpy_dict(prediction: Dict) -> Dict:
     """Converts all torch Tensors in a dict to numpy arrays."""
@@ -33,12 +38,13 @@ def to_numpy_dict(prediction: Dict) -> Dict:
 def tensor_to_structure(
     atom_types: np.ndarray,
     coords: np.ndarray,
-    lattice: np.ndarray
+    lattice: np.ndarray,
+    data: str = "odac25",
 ) -> Structure:
     atoms = Atoms(
         symbols=atom_types,
         positions=coords,
-        cell=lattice,
+        cell=cell_matrix(lattice, data),  # orientation of the stored coordinates (src/evaluation/cell.py)
         pbc=True
     )
     structure = AseAtomsAdaptor.get_structure(atoms)
@@ -109,7 +115,8 @@ def process_system(
     system_preds: List[Dict],
     matcher_args: Dict,
     num_samples: Optional[int] = None,
-    mask_mode: Literal["all", "framework", "adsorbate"] = "all"
+    mask_mode: Literal["all", "framework", "adsorbate"] = "all",
+    data: str = "odac25",
 ) -> Tuple[Dict[str, Any], np.ndarray]:
     """
     Worker function to process a single system.
@@ -132,9 +139,9 @@ def process_system(
         if mask_mode == 'all':
             mask = np.ones(prediction['atom_types'].shape[0], dtype=bool)
         elif mask_mode == 'framework':
-            mask = atom_block_type != 3
+            mask = atom_block_type != ADSORBATE
         elif mask_mode == 'adsorbate':
-            mask = atom_block_type == 3
+            mask = atom_block_type == ADSORBATE
         else:
             raise ValueError(f"Invalid mask_mode: {mask_mode}")
         
@@ -144,7 +151,8 @@ def process_system(
         gt_structure = tensor_to_structure(
             atom_types=atom_types,
             coords=prediction['true_coords'][mask],
-            lattice=prediction['true_lattice']
+            lattice=prediction['true_lattice'],
+            data=data,
         )
         gt_structures.append(gt_structure)
 
@@ -157,7 +165,8 @@ def process_system(
             pred_structure = tensor_to_structure(
                 atom_types=atom_types,
                 coords=prediction['generated_coords'][m][mask], # NOTE: Set to [m][-1][mask] for GCMC/RS
-                lattice=prediction['generated_lattice'][m]
+                lattice=prediction['generated_lattice'][m],
+                data=data,
             )
             pred_structures.append(pred_structure)
 
@@ -242,7 +251,8 @@ def main(args):
             system_preds,
             matcher_args,
             args.num_samples,
-            args.mask
+            args.mask,
+            args.data,
         ) for system_id, system_preds in tasks_data
     )
 
@@ -280,8 +290,10 @@ def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--system_index_path', type=str, required=True, default="path/to/system_index.pkl")
-    parser.add_argument('--model_pred_path', type=str, required=True, default="path/to/collated_predictions.pt")
+    parser.add_argument('--system_index_path', type=str, required=True, help="path/to/test_system_indices.pkl")
+    parser.add_argument('--model_pred_path', type=str, required=True, help="path/to/collated_predictions.pt")
+    parser.add_argument('--data', type=str, default='odac25', choices=DATASETS,
+                        help="Dataset the predictions come from; sets the cell orientation (default: odac25)")
     parser.add_argument("--output_dir", type=str, default=None)
     parser.add_argument('--num_samples', type=int, default=None)
     parser.add_argument('--num_cpus', type=int, default=1) # NOTE: 1 is faster

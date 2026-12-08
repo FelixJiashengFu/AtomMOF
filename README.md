@@ -1,8 +1,8 @@
 # AtomMOF：MOF-吸附质结构预测的全原子流匹配<br/>All-Atom Flow Matching for MOF-Adsorbate Structure Prediction
 
-> **这是一个 fork。** 上游仓库是 [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF)（MIT，作者 Nayoung Kim 等）。本 fork 把首页改写成中英双语讲解：用公式说明每个部分，配论文到代码对照表与勘误，并完整翻译、保留上游的安装、数据、权重、训练、评测与引用说明。代码与上游 `v1.1.0`（`6062a73`）一致。
+> **这是一个 fork。** 上游仓库是 [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF)（MIT，作者 Nayoung Kim 等）。本 fork 把首页改写成中英双语讲解：用公式说明每个部分，配论文到代码对照表与勘误，并完整翻译、保留上游的安装、数据、权重、训练、评测与引用说明。代码在上游 `v1.1.0`（`6062a73`）基础上做了加固：修复缺陷、新增可选的 SDE 得分修正、加入 51 个 CPU 测试与 CI；不打开新选项时数值行为与上游一致，已发布的权重可直接使用。完整清单见 [FORK_CHANGES.md](FORK_CHANGES.md)。
 >
-> **This is a fork.** Upstream is [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF) (MIT, by Nayoung Kim et al.). This fork turns the home page into a bilingual (Chinese / English) explainer: every part is given with formulas, plus a paper-to-code table and errata, while upstream's installation, data, checkpoint, training, evaluation and citation instructions are kept in full and translated. The code is identical to upstream `v1.1.0` (`6062a73`).
+> **This is a fork.** Upstream is [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF) (MIT, by Nayoung Kim et al.). This fork turns the home page into a bilingual (Chinese / English) explainer: every part is given with formulas, plus a paper-to-code table and errata, while upstream's installation, data, checkpoint, training, evaluation and citation instructions are kept in full and translated. The code is upstream `v1.1.0` (`6062a73`) plus hardening: bug fixes, an optional SDE score correction, and 51 CPU tests with CI. Unless a new option is switched on, it behaves numerically as upstream and the released checkpoints work unchanged. The full list is in [FORK_CHANGES.md](FORK_CHANGES.md).
 
 [![arXiv](https://img.shields.io/badge/arXiv-2602.07351-b31b1b.svg)](https://arxiv.org/abs/2602.07351)
 [![NeurIPS 2026](https://img.shields.io/badge/NeurIPS-2026-4b44ce.svg)](https://arxiv.org/abs/2602.07351)
@@ -305,10 +305,12 @@ The full list is in [ARCHITECTURE §7](docs/ARCHITECTURE.md#7-细读发现与勘
 
 - **上游 README 的 FK steering 命令无效**：续行中间有一行注释，导致后续参数全部丢失、steering 实际未开启。下文 [Feynman-Kac Steering](#feynman-kac-steering) 一节已改正。\
   **Upstream's FK steering command does not work:** a comment inside the line continuation drops every later argument, so steering is never switched on. It is corrected in the [Feynman-Kac Steering](#feynman-kac-steering) section below.
-- 评测脚本的 `--keep_solvent` 实际控制的是**吸附质**（`block_type == 3` 为 ADSORBATE）。\
-  The evaluation scripts' `--keep_solvent` flag actually controls **adsorbates** (`block_type == 3` is ADSORBATE).
+- 上游评测脚本的 `--keep_solvent` 实际控制的是**吸附质**（`block_type == 3` 为 ADSORBATE）；本 fork 改名为 `--keep_adsorbate`，旧名保留为别名。\
+  Upstream's `--keep_solvent` flag in the evaluation scripts actually controls **adsorbates** (`block_type == 3` is ADSORBATE); this fork renames it `--keep_adsorbate` and keeps the old name as an alias.
 - 先验坐标标准差为 3 Å，但 SDE 的得分公式仍按 1 Å 计算，得分项偏大 9 倍（E12）；FK 用的是每原子能量，并在最后另选能量最低的粒子。\
   The coordinate prior has a 3 Å standard deviation, but the SDE's score formula still assumes 1 Å, so the score term is 9× too large (E12); FK uses per-atom energy and then keeps the lowest-energy particle.
+- **本 fork 已修复** B1–B12 中的代码缺陷（B6 只加了警告），E12 提供开关 `predict_args.correct_sde_score`（默认关，保持论文行为），见 [FORK_CHANGES.md](FORK_CHANGES.md)。\
+  **This fork fixes** the code bugs B1–B12 (B6 only gets a warning), and E12 gets a switch, `predict_args.correct_sde_score` (off by default, keeping the paper's behaviour); see [FORK_CHANGES.md](FORK_CHANGES.md).
 - 本 fork 不加 Rust 扩展：没有值得加速的 CPU 热点，见 [ARCHITECTURE §8](docs/ARCHITECTURE.md#8-性能剖析与-rust-结论-profiling-and-the-rust-decision)。\
   This fork adds no Rust extension because there is no CPU hot path worth it; see [ARCHITECTURE §8](docs/ARCHITECTURE.md#8-性能剖析与-rust-结论-profiling-and-the-rust-decision).
 
@@ -365,13 +367,9 @@ uv pip install torch==2.6.0 torchvision==0.21.0 torchaudio==2.6.0 --index-url ht
 uv pip install -r requirements.txt
 ```
 
-`requirements.txt` 漏了 `p_tqdm`（性质评测与 ODAC25 预处理要用），`lmdb` 也只是间接依赖，建议显式补装：
+上游的 `requirements.txt` 漏了 `p_tqdm`（性质评测与 ODAC25 预处理要用），`lmdb` 也只是间接依赖；本 fork 已把两者写进 `requirements.txt`。
 
-`requirements.txt` misses `p_tqdm` (needed by property evaluation and ODAC25 preprocessing), and `lmdb` is only a transitive dependency; install both explicitly:
-
-```bash
-uv pip install p_tqdm lmdb
-```
+Upstream's `requirements.txt` misses `p_tqdm` (needed by property evaluation and ODAC25 preprocessing), and `lmdb` is only a transitive dependency; this fork adds both to `requirements.txt`.
 
 <details>
 <summary><b>Blackwell 及更新的 GPU（CUDA 12.8+）/ Blackwell and newer GPU support (CUDA 12.8+)</b></summary>
@@ -624,9 +622,9 @@ print(ckpt_path)
 
 ## 训练 Training
 
-课程训练请用 `scripts/bwdb_train.sh` 或 `scripts/odac25_train.sh`。需要按模型规模设置模型维度（`TOKEN_S`、`TOKEN_Z`、`TOKEN_HEAD`）和批上限 `MAX_ATOMS_SQUARE`（$`=N_{\max}^2`$）。下表数值针对 **8× B200（约 180 GB）** 与 **8× NVIDIA RTX Pro 6000 Blackwell Max-Q（96 GB）** 调好。脚本中写死了 `PROJECT_ROOT` 与 `CHECKPOINT_ROOT`（`/home/jovyan/...`），运行前请改成自己的路径。
+课程训练请用 `scripts/bwdb_train.sh` 或 `scripts/odac25_train.sh`。需要按模型规模设置模型维度（`TOKEN_S`、`TOKEN_Z`、`TOKEN_HEAD`）和批上限 `MAX_ATOMS_SQUARE`（$`=N_{\max}^2`$）。下表数值针对 **8× B200（约 180 GB）** 与 **8× NVIDIA RTX Pro 6000 Blackwell Max-Q（96 GB）** 调好。上游脚本写死了 `/home/jovyan/...` 路径；本 fork 的脚本可在任意目录运行，检查点默认写到仓库内 `logs/`，所有设置都可用环境变量覆盖，例如 `GPUS=4 TOKEN_S=1024 TOKEN_Z=512 TOKEN_HEAD=16 bash scripts/bwdb_train.sh`，`START_STAGE=2` 表示从第 2 阶段开始。
 
-To run curriculum training, use `scripts/bwdb_train.sh` or `scripts/odac25_train.sh`. You must set the model dimensions (`TOKEN_S`, `TOKEN_Z`, `TOKEN_HEAD`) and the batch limit `MAX_ATOMS_SQUARE` ($`=N_{\max}^2`$) based on the model size. The values below are tuned for **8× B200 (~180 GB)** and **8× NVIDIA RTX Pro 6000 Blackwell Max-Q (96 GB)** GPUs. The scripts hard-code `PROJECT_ROOT` and `CHECKPOINT_ROOT` (`/home/jovyan/...`); change them to your own paths first.
+To run curriculum training, use `scripts/bwdb_train.sh` or `scripts/odac25_train.sh`. You must set the model dimensions (`TOKEN_S`, `TOKEN_Z`, `TOKEN_HEAD`) and the batch limit `MAX_ATOMS_SQUARE` ($`=N_{\max}^2`$) based on the model size. The values below are tuned for **8× B200 (~180 GB)** and **8× NVIDIA RTX Pro 6000 Blackwell Max-Q (96 GB)** GPUs. Upstream's scripts hard-code `/home/jovyan/...` paths; this fork's scripts run from any directory, write checkpoints to the repo's `logs/` by default, and take every setting from the environment, e.g. `GPUS=4 TOKEN_S=1024 TOKEN_Z=512 TOKEN_HEAD=16 bash scripts/bwdb_train.sh`; `START_STAGE=2` starts from stage 2.
 
 | 参数 Parameter | AtomMOF-S（小 / Small） | AtomMOF-M（中 / Medium） | AtomMOF-L（大 / Large） |
 | --- | ---: | ---: | ---: |
@@ -646,8 +644,8 @@ To run curriculum training, use `scripts/bwdb_train.sh` or `scripts/odac25_train
   **AtomMOF-M on B200:** a higher `MAX_ATOMS_SQUARE` of **(2,000,000; 2,000,000; 1,800,000)** for **(Stage 1; Stage 2; Stage 3)** may work. *So far, this has only been tested for Stage 1.*
 - `bwdb_train.sh` 第 3 阶段为 100 epoch，论文附录 C 表 8 写的是 500（`odac25_train.sh` 为 500）。\
   `bwdb_train.sh` uses 100 epochs for stage 3; the paper's Appendix C, Table 8 says 500 (`odac25_train.sh` uses 500).
-- `odac25_train.sh` 末尾第 1、2 阶段的 `run_stage` 被注释掉了，直接运行只会跑第 3 阶段（且需要第 2 阶段的检查点）；完整课程请取消这两行注释。\
-  At the end of `odac25_train.sh` the `run_stage` lines for stages 1 and 2 are commented out, so running it as is only runs stage 3 (which needs a stage-2 checkpoint); uncomment them for the full curriculum.
+- 上游 `odac25_train.sh` 末尾第 1、2 阶段的 `run_stage` 被注释掉了，只会跑第 3 阶段；本 fork 默认跑完整的三个阶段。\
+  Upstream's `odac25_train.sh` has the `run_stage` lines for stages 1 and 2 commented out, so only stage 3 runs; this fork runs all three stages by default.
 
 如果想设计自己的课程表，或分阶段单独运行，底层命令如下：
 
@@ -734,8 +732,8 @@ python -m src.evaluation.rmsd \
 - `--stol`：结构匹配的位点容差（默认 0.5）。/ Site tolerance for structure matching (default: 0.5).
 - `--ltol`：长度容差（默认 0.3）。/ Length tolerance for structure matching (default: 0.3).
 - `--angle_tol`：角度容差，单位度（默认 10）。/ Angle tolerance in degrees for structure matching (default: 10).
-- `--keep_solvent`（上游未写入 README）：默认会去掉 `block_type == 3` 的原子。注意该类型其实是 **ADSORBATE**，不是溶剂。\
-  `--keep_solvent` (not in upstream's README): by default atoms with `block_type == 3` are dropped. Note that this type is **ADSORBATE**, not solvent.
+- `--keep_adsorbate`（本 fork；上游叫 `--keep_solvent`，仍可用）：默认会去掉吸附质原子（`block_type == 3`，即 ADSORBATE），加上此参数则保留。\
+  `--keep_adsorbate` (this fork; upstream's `--keep_solvent` still works): adsorbate atoms (`block_type == 3`, ADSORBATE) are dropped by default; pass this flag to keep them.
 
 #### 性质评测 Property evaluation
 
@@ -779,6 +777,10 @@ python src/predict.py \
   predict_args.steering_args.fk_start_time=0.80 \
   predict_args.steering_args.potential_mode=immediate
 ```
+
+本 fork 的两个可选参数：`predict_args.steering_args.mlip_ckpt_path=<path>` 指定 MLIP 权重（也可设 `$ATOMMOF_MLIP_CKPT`）；`predict_args.correct_sde_score=true` 把 SDE 得分除以先验方差（见勘误 E12，默认关以复现论文）。步数太少导致 FK 不会重采样时会给出警告。
+
+Two optional settings in this fork: `predict_args.steering_args.mlip_ckpt_path=<path>` points to the MLIP checkpoint (or set `$ATOMMOF_MLIP_CKPT`); `predict_args.correct_sde_score=true` divides the SDE score by the prior variance (see erratum E12; off by default to reproduce the paper). A warning is printed when there are too few steps for FK to resample.
 
 **注意：** 根据显存调整 `data.dynamic.max_num_atoms_square`（例如 medium 用 `5e5`，large 用 `2e5`）。
 

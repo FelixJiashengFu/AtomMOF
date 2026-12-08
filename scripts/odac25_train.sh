@@ -3,10 +3,17 @@
 # =================================================================
 # GLOBAL SETTINGS
 # =================================================================
-# 1. Use Env Vars if provided by Kubeflow, otherwise default to your PVC paths
-GPUS=8
-PROJECT_ROOT="/home/jovyan/AlphaMOF"
-CHECKPOINT_ROOT="/home/jovyan/ny-ckpts"
+# Every setting below can be overridden from the environment, e.g.
+#   GPUS=4 TOKEN_S=256 TOKEN_Z=128 START_STAGE=2 bash scripts/odac25_train.sh
+GPUS="${GPUS:-8}"
+# Repository root (defaults to the parent of this script's folder)
+PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+# Where Hydra writes runs: ${paths.log_dir}/<task_name>/runs/... (configs/paths/default.yaml)
+CHECKPOINT_ROOT="${CHECKPOINT_ROOT:-${PROJECT_ROOT}/logs}"
+# First stage to run (1, 2 or 3); later stages pick up the previous stage's last.ckpt
+START_STAGE="${START_STAGE:-1}"
+export PROJECT_ROOT
+cd "${PROJECT_ROOT}" || exit 1
 
 # 2. Python Setup
 PYTHON_SCRIPT="src/train.py"
@@ -17,33 +24,33 @@ LOGGER="logger=wandb"
 # MODEL CONFIGURATIONS
 # =================================================================
 # Medium (default)
-TOKEN_S=512
-TOKEN_Z=256
-TOKEN_HEAD=8
+TOKEN_S="${TOKEN_S:-512}"
+TOKEN_Z="${TOKEN_Z:-256}"
+TOKEN_HEAD="${TOKEN_HEAD:-8}"
 
 # =================================================================
 # STAGE CONFIGURATIONS
 # =================================================================
-BASE_NAME="vanilla_odac25"
+BASE_NAME="${BASE_NAME:-vanilla_odac25}"
 
 # --- Stage 1: Pretraining ---
 STAGE_1_NAME="${BASE_NAME}"
-STAGE_1_ATOMS=300
-STAGE_1_SQUARE=1000000
-STAGE_1_EPOCHS=500
+STAGE_1_ATOMS="${STAGE_1_ATOMS:-300}"
+STAGE_1_SQUARE="${STAGE_1_SQUARE:-1000000}"
+STAGE_1_EPOCHS="${STAGE_1_EPOCHS:-500}"
 STAGE_1_PRETRAINED_CKPT="" # LEAVE EMPTY IF NOT RESUMING
 
 # --- Stage 2: Fine-tuning 1 ---
 STAGE_2_NAME="${BASE_NAME}_finetune-1"
-STAGE_2_ATOMS=400
-STAGE_2_SQUARE=1000000
-STAGE_2_EPOCHS=100
+STAGE_2_ATOMS="${STAGE_2_ATOMS:-400}"
+STAGE_2_SQUARE="${STAGE_2_SQUARE:-1000000}"
+STAGE_2_EPOCHS="${STAGE_2_EPOCHS:-100}"
 
 # --- Stage 3: Fine-tuning 2 ---
 STAGE_3_NAME="${BASE_NAME}_finetune-2"
-STAGE_3_ATOMS="null"
-STAGE_3_SQUARE=800000
-STAGE_3_EPOCHS=500
+STAGE_3_ATOMS="${STAGE_3_ATOMS:-null}"
+STAGE_3_SQUARE="${STAGE_3_SQUARE:-800000}"
+STAGE_3_EPOCHS="${STAGE_3_EPOCHS:-500}"
 
 # =================================================================
 # HELPER FUNCTIONS
@@ -130,9 +137,9 @@ run_stage() {
 # EXECUTION FLOW
 # =================================================================
 
-# run_stage 1 "$STAGE_1_NAME" "$STAGE_1_ATOMS" "$STAGE_1_SQUARE" "$STAGE_1_EPOCHS" "" "$STAGE_1_PRETRAINED_CKPT"
-# run_stage 2 "$STAGE_2_NAME" "$STAGE_2_ATOMS" "$STAGE_2_SQUARE" "$STAGE_2_EPOCHS" "$STAGE_1_NAME" ""
-run_stage 3 "$STAGE_3_NAME" "$STAGE_3_ATOMS" "$STAGE_3_SQUARE" "$STAGE_3_EPOCHS" "$STAGE_2_NAME" ""
+if [ "${START_STAGE}" -le 1 ]; then run_stage 1 "$STAGE_1_NAME" "$STAGE_1_ATOMS" "$STAGE_1_SQUARE" "$STAGE_1_EPOCHS" "" "$STAGE_1_PRETRAINED_CKPT"; fi
+if [ "${START_STAGE}" -le 2 ]; then run_stage 2 "$STAGE_2_NAME" "$STAGE_2_ATOMS" "$STAGE_2_SQUARE" "$STAGE_2_EPOCHS" "$STAGE_1_NAME" ""; fi
+if [ "${START_STAGE}" -le 3 ]; then run_stage 3 "$STAGE_3_NAME" "$STAGE_3_ATOMS" "$STAGE_3_SQUARE" "$STAGE_3_EPOCHS" "$STAGE_2_NAME" ""; fi
 
 echo "----------------------------------------------------------------"
 echo "FULL CURRICULUM PIPELINE COMPLETED SUCCESSFULLY"
