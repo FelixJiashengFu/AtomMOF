@@ -20,6 +20,7 @@
 ## 目录 / Contents
 
 - [讲解 Explainer](#讲解-explainer)
+  - [0 背景与动机 Background and motivation](#0-背景与动机-background-and-motivation)
   - [1 问题与表示 Problem and representation](#1-问题与表示-problem-and-representation)
   - [2 变分流匹配 Variational flow matching](#2-变分流匹配-variational-flow-matching)
   - [3 先验 Prior](#3-先验-prior)
@@ -29,6 +30,7 @@
   - [7 评测指标 Metrics](#7-评测指标-metrics)
   - [8 论文到代码对照 Paper-to-code table](#8-论文到代码对照-paper-to-code-table)
   - [9 勘误摘要 Errata in brief](#9-勘误摘要-errata-in-brief)
+  - [10 数学推导 Derivations](#10-数学推导-derivations)
 - [新闻 News](#新闻-news)
 - [安装 Installation](#安装-installation)
   - [克隆仓库 Clone repository](#克隆仓库-clone-repository)
@@ -47,6 +49,24 @@
 ---
 
 ## 讲解 Explainer
+
+### 0 背景与动机 Background and motivation
+
+**MOF 是什么。** 金属有机框架（metal-organic framework, MOF）由金属节点（金属离子或金属簇）和有机配体通过配位键连接而成，形成周期性、多孔的晶体。它的比表面积极大，孔道的化学环境可以通过换节点、换配体来设计，因此被用于气体分离、催化、传感，尤其是**直接空气捕集（DAC）**：从约 420 ppm 的空气中选择性地吸附 CO₂，同时要和 H₂O、N₂ 竞争吸附位点。
+
+**What a MOF is.** A metal-organic framework (MOF) is a periodic, porous crystal built from metal nodes (ions or clusters) joined to organic linkers by coordination bonds. It has a very large surface area, and the chemistry of its pores can be designed by swapping nodes and linkers. MOFs are used for gas separation, catalysis and sensing, and above all for **direct air capture (DAC)**: selectively adsorbing CO₂ from air at about 420 ppm while competing with H₂O and N₂ for the binding sites.
+
+**为什么要预测 MOF-吸附质结构。** 吸附性能取决于吸附质分子*在框架里的哪个位置、以什么姿态*结合，所以筛选材料时需要知道 MOF-吸附质的平衡构型 $`\mathcal S`$。传统流程分两步：先用巨正则蒙特卡洛（GCMC）、启发式规则或随机插入放置吸附质，再用 DFT 或机器学习势（MLIP）逐个弛豫。一个 MOF 晶胞常有数百个原子，这一流程很贵；而且它要求先有已知的三维框架结构，只能筛选已有数据库，无法直接处理“只有构件、还没有结构”的假想材料。
+
+**Why predict MOF-adsorbate structures.** Adsorption performance depends on *where and in what pose* the adsorbate binds inside the framework, so screening needs the equilibrium MOF-adsorbate configuration $`\mathcal S`$. The traditional workflow has two steps: place adsorbates by grand-canonical Monte Carlo (GCMC), heuristics or random insertion, then relax each candidate with DFT or a machine-learned interatomic potential (MLIP). A MOF unit cell often has hundreds of atoms, so this is expensive; it also needs a known 3D framework, which limits screening to existing databases and rules out hypothetical materials that exist only as a list of building blocks.
+
+**已有生成模型的两个局限。** (1) MOFFlow、MOF-BFN、MOF-LLM 把每个构件当作**刚体**，只预测旋转和平移；MOFFlow-2 放开了可旋转键的扭转角，但键长、键角仍固定为 RDKit 给出的值。真实结构里，配位几何和键长会随局部化学环境和吸附质而变，刚体假设会在金属节点附近造成原子碰撞。(2) 这些方法只生成**裸框架**，不建模决定 DAC 性能的吸附质。
+
+**Two limits of earlier generative models.** (1) MOFFlow, MOF-BFN and MOF-LLM treat every building block as a **rigid body** and predict only rotations and translations; MOFFlow-2 frees torsions around rotatable bonds but keeps RDKit's bond lengths and angles. In real structures, coordination geometry and bond lengths change with the local chemistry and with adsorbates, and the rigid-body assumption causes clashes near metal nodes. (2) They generate the **bare framework** only and do not model the adsorbates that decide DAC performance.
+
+**AtomMOF 的做法。** 在**无约束的全原子坐标空间**里，用流匹配联合生成框架与吸附质的所有原子坐标和晶格；用 DiT 加“构件内成对偏置”把构件的局部几何作为先验知识注入注意力；全原子模型容易产生局部畸变（如芳环变形），因此推理时再用 MLIP 能量做 Feynman–Kac steering，把样本推向低能结构。论文报告：BW 数据集上匹配率比此前最好方法相对提高 85.61%、RMSD 相对降低 34.32%；steering 使 MOFChecker 有效率提高 10.9–28.7%、形成能误差降低 62.7–86.5%；ODAC25 上不到 1 s 达到 23.11% 覆盖率，而 GCMC 约 $`10^4`$ s 才到 21.06%。
+
+**What AtomMOF does.** It generates every atom of the framework and the adsorbates, plus the lattice, jointly by flow matching in an **unconstrained all-atom coordinate space**. A DiT with a within-block pair bias injects each building block's local geometry into attention as prior knowledge. All-atom models tend to produce local distortions (for example bent aromatic rings), so at inference Feynman–Kac steering with MLIP energies pushes samples towards low-energy structures. The paper reports, on the BW dataset, an 85.61% relative gain in match rate and a 34.32% relative drop in RMSD over the best prior method; steering raises MOFChecker validity by 10.9–28.7% and cuts formation-energy error by 62.7–86.5%; on ODAC25 it reaches 23.11% coverage in under 1 s, where GCMC needs about $`10^4`$ s to reach 21.06%.
 
 ### 1 问题与表示 Problem and representation
 
@@ -100,9 +120,9 @@ With a Laplace posterior whose mean is the network output $`(\hat{\mathbf X}_1,\
 \end{aligned}
 ```
 
-论文只写了一个 $`\lambda_{\text{lattice}}`$，代码把长度与角度分开加权（附录 C 表 7）。网络内部以 nm 和弧度工作，损失在 Å 和度上计算。
+论文只写了一个 $`\lambda_{\text{lattice}}`$，代码把长度与角度分开加权（附录 C 表 7）。网络内部以 nm 和弧度工作，损失在 Å 和度上计算。从 Laplace 后验到 L1、从预测到速度的推导见 [§10.1–10.2](#101-laplace-后验为何给出-l1-损失--why-a-laplace-posterior-gives-an-l1-loss)。
 
-The paper writes a single $`\lambda_{\text{lattice}}`$; the code weights lengths and angles separately (Appendix C, Table 7). The network works internally in nm and radians, and the loss is computed in Å and degrees.
+The paper writes a single $`\lambda_{\text{lattice}}`$; the code weights lengths and angles separately (Appendix C, Table 7). The network works internally in nm and radians, and the loss is computed in Å and degrees. Derivations from the Laplace posterior to L1 and from prediction to velocity are in [§10.1–10.2](#101-laplace-后验为何给出-l1-损失--why-a-laplace-posterior-gives-an-l1-loss).
 
 ### 3 先验 Prior
 
@@ -216,9 +236,9 @@ For particle resampling, the coordinates can follow an SDE instead (paper Eq. 4)
 \end{aligned}
 ```
 
-⚠️ 先验标准差为 $`\sigma`$ 时，真正的得分是 $`\nabla\log p_t=\mathbf s^{\text{code}}_t/\sigma^2`$。代码的 $`\sigma=3`$ Å，所以得分项大了 9 倍，SDE 不再保持 ODE 的边缘分布，而是偏向降温（一维高斯玩具实验：终态标准差 0.727，正确值约 1.0；脚本 [`docs/sde_score_check.py`](docs/sde_score_check.py)）。见勘误 E12。
+⚠️ 先验标准差为 $`\sigma`$ 时，真正的得分是 $`\nabla\log p_t=\mathbf s^{\text{code}}_t/\sigma^2`$。代码的 $`\sigma=3`$ Å，所以得分项大了 9 倍，SDE 不再保持 ODE 的边缘分布，而是偏向降温（一维高斯玩具实验：终态标准差 0.727，正确值约 1.0；脚本 [`docs/sde_score_check.py`](docs/sde_score_check.py)）。见勘误 E12；得分公式与边缘分布的推导见 [§10.4](#104-从速度到得分--from-velocity-to-score)、[§10.5](#105-为什么-sde-与-ode-有相同边缘分布--why-the-sde-has-the-odes-marginals)。
 
-⚠️ With a prior of standard deviation $`\sigma`$, the true score is $`\nabla\log p_t=\mathbf s^{\text{code}}_t/\sigma^2`$. The code has $`\sigma=3`$ Å, so the score term is 9× too large: the SDE no longer preserves the ODE's marginals and acts colder (1-D Gaussian toy: final std 0.727 where about 1.0 is right; script [`docs/sde_score_check.py`](docs/sde_score_check.py)). See erratum E12.
+⚠️ With a prior of standard deviation $`\sigma`$, the true score is $`\nabla\log p_t=\mathbf s^{\text{code}}_t/\sigma^2`$. The code has $`\sigma=3`$ Å, so the score term is 9× too large: the SDE no longer preserves the ODE's marginals and acts colder (1-D Gaussian toy: final std 0.727 where about 1.0 is right; script [`docs/sde_score_check.py`](docs/sde_score_check.py)). See erratum E12; the score formula and the marginals are derived in [§10.4](#104-从速度到得分--from-velocity-to-score) and [§10.5](#105-为什么-sde-与-ode-有相同边缘分布--why-the-sde-has-the-odes-marginals).
 
 ### 6 Feynman-Kac steering
 
@@ -241,9 +261,9 @@ Each input keeps $`K`$ particles. When $`t\ge t_{\text{start}}`$ and the step in
 | max | $`-\min_{t'\le t}\mathcal E_{t'}`$ |
 | sum | $`-\frac1{N_t}\sum_{t'\le t}\mathcal E_{t'}`$ |
 
-默认 $`\lambda=2`$、$`r=5`$、$`t_{\text{start}}=0.8`$。采样结束后，`collate_predictions.py` 对每个（输入, 样本）只保留末态能量最低的粒子。用默认的 10 步采样时，没有一步同时满足 $`t\ge0.8`$ 和 $`i\bmod5=0`$，FK 根本不重采样，所以 steering 要配 200 步左右。ODAC25 还可用重叠惩罚（`energy_fn: atomic_overlap`，$`\tau=0.8`$，周期最近像距离）作为势能：
+默认 $`\lambda=2`$、$`r=5`$、$`t_{\text{start}}=0.8`$。采样结束后，`collate_predictions.py` 对每个（输入, 样本）只保留末态能量最低的粒子。用默认的 10 步采样时，没有一步同时满足 $`t\ge0.8`$ 和 $`i\bmod5=0`$，FK 根本不重采样，所以 steering 要配 200 步左右。为什么这样重采样能逼近目标分布，推导见 [§10.6](#106-feynmankac-重采样--feynmankac-resampling)。ODAC25 还可用重叠惩罚（`energy_fn: atomic_overlap`，$`\tau=0.8`$，周期最近像距离）作为势能：
 
-Defaults are $`\lambda=2`$, $`r=5`$, $`t_{\text{start}}=0.8`$. After sampling, `collate_predictions.py` keeps only the particle with the lowest final energy for each (input, sample). With the default 10 sampling steps no step has both $`t\ge0.8`$ and $`i\bmod5=0`$, so FK never resamples; use about 200 steps for steering. For ODAC25 an overlap penalty can serve as the energy instead (`energy_fn: atomic_overlap`, $`\tau=0.8`$, minimum-image distances):
+Defaults are $`\lambda=2`$, $`r=5`$, $`t_{\text{start}}=0.8`$. After sampling, `collate_predictions.py` keeps only the particle with the lowest final energy for each (input, sample). With the default 10 sampling steps no step has both $`t\ge0.8`$ and $`i\bmod5=0`$, so FK never resamples; use about 200 steps for steering. Why this resampling approaches the target distribution is derived in [§10.6](#106-feynmankac-重采样--feynmankac-resampling). For ODAC25 an overlap penalty can serve as the energy instead (`energy_fn: atomic_overlap`, $`\tau=0.8`$, minimum-image distances):
 
 ```math
 E_{\text{overlap}}=\sum_{i\lt j}\max\bigl(0,\ \tau(r_i+r_j)-d_{ij}\bigr)^2
@@ -313,6 +333,154 @@ The full list is in [ARCHITECTURE §7](docs/ARCHITECTURE.md#7-细读发现与勘
   **This fork fixes** the code bugs B1–B12 (B6 only gets a warning), and E12 gets a switch, `predict_args.correct_sde_score` (off by default, keeping the paper's behaviour); see [FORK_CHANGES.md](FORK_CHANGES.md).
 - 本 fork 不加 Rust 扩展：没有值得加速的 CPU 热点，见 [ARCHITECTURE §8](docs/ARCHITECTURE.md#8-性能剖析与-rust-结论-profiling-and-the-rust-decision)。\
   This fork adds no Rust extension because there is no CPU hot path worth it; see [ARCHITECTURE §8](docs/ARCHITECTURE.md#8-性能剖析与-rust-结论-profiling-and-the-rust-decision).
+
+### 10 数学推导 Derivations
+
+本节逐步推导上文用到的公式。记号：$`\mathbf z=(\mathbf X,\boldsymbol\ell)`$；坐标先验标准差为 $`\sigma`$（代码中 3 Å）；$`\hat{\mathbf z}_1=\boldsymbol\mu^\theta_t(\mathbf z_t)`$ 为网络对干净结构的预测。
+
+This section derives the formulas used above step by step. Notation: $`\mathbf z=(\mathbf X,\boldsymbol\ell)`$; the coordinate prior has standard deviation $`\sigma`$ (3 Å in the code); $`\hat{\mathbf z}_1=\boldsymbol\mu^\theta_t(\mathbf z_t)`$ is the network's prediction of the clean structure.
+
+#### 10.1 Laplace 后验为何给出 L1 损失 / Why a Laplace posterior gives an L1 loss
+
+设后验的每个分量独立服从均值为 $`\mu_k`$、尺度为 $`b`$ 的 Laplace 分布：
+
+Let each component of the posterior be an independent Laplace distribution with mean $`\mu_k`$ and scale $`b`$:
+
+```math
+q^\theta_t(\mathbf z_1\mid\mathbf z_t)=\prod_{k}\frac{1}{2b}\exp\Bigl(-\frac{\lvert z_{1,k}-\mu_k\rvert}{b}\Bigr)
+\quad\Longrightarrow\quad
+-\log q^\theta_t=\frac1b\sum_k\bigl\lvert z_{1,k}-\mu_k\bigr\rvert+D\log(2b).
+```
+
+$`b`$ 固定时第二项是常数，所以最小化式 (1) 的负对数似然就等于最小化 $`\lVert\hat{\mathbf z}_1-\mathbf z_1\rVert_1`$，即式 (2)；不同的 $`b`$ 对应不同的权重 $`\lambda_{\text{coord}},\lambda_{\text{lattice}}`$。注意：L1 的最优解是后验的**逐分量中位数**，而下面的速度公式需要的是后验**均值**。论文直接把网络输出当作均值使用，对单峰、近似对称的后验两者接近。
+
+With $`b`$ fixed the second term is constant, so minimising the negative log-likelihood of Eq. (1) is minimising $`\lVert\hat{\mathbf z}_1-\mathbf z_1\rVert_1`$, i.e. Eq. (2); different $`b`$ give different weights $`\lambda_{\text{coord}},\lambda_{\text{lattice}}`$. Note: the L1 minimiser is the posterior's **component-wise median**, while the velocity formula below needs the posterior **mean**. The paper plugs the network output in as the mean; for unimodal, roughly symmetric posteriors the two are close.
+
+#### 10.2 从预测到速度 / From prediction to velocity
+
+线性路径 $`\mathbf z_t=(1-t)\mathbf z_0+t\mathbf z_1`$ 对 $`t`$ 求导，得到条件速度 $`\mathbf u_t=\mathbf z_1-\mathbf z_0`$。用 $`\mathbf z_0=(\mathbf z_t-t\mathbf z_1)/(1-t)`$ 消去 $`\mathbf z_0`$：
+
+Differentiating the linear path $`\mathbf z_t=(1-t)\mathbf z_0+t\mathbf z_1`$ in $`t`$ gives the conditional velocity $`\mathbf u_t=\mathbf z_1-\mathbf z_0`$. Eliminating $`\mathbf z_0=(\mathbf z_t-t\mathbf z_1)/(1-t)`$:
+
+```math
+\mathbf u_t(\mathbf z_t\mid\mathbf z_1)=\mathbf z_1-\frac{\mathbf z_t-t\,\mathbf z_1}{1-t}=\frac{\mathbf z_1-\mathbf z_t}{1-t}.
+```
+
+生成用的边缘速度场是条件速度在后验下的期望，它对 $`\mathbf z_1`$ 是线性的，所以只需要后验均值：
+
+The marginal velocity used for generation is the posterior expectation of the conditional velocity. It is linear in $`\mathbf z_1`$, so only the posterior mean is needed:
+
+```math
+\mathbf v_t(\mathbf z)=\mathbb E\bigl[\mathbf u_t\mid\mathbf z_t=\mathbf z\bigr]=\frac{\mathbb E[\mathbf z_1\mid\mathbf z_t=\mathbf z]-\mathbf z}{1-t}\approx\frac{\hat{\mathbf z}_1-\mathbf z}{1-t}.
+```
+
+这就是 §5 的 Euler 步。代码在分母加 $`10^{-5}`$；由于时间网格是 $`t_i=i/T`$、$`i\le T-1`$，$`t`$ 永远到不了 1，最后一步 $`\Delta t=1/T`$ 把 $`\mathbf z`$ 推到 $`\hat{\mathbf z}_1`$（只差 $`10^{-5}`$ 带来的极小偏差）。
+
+This is the Euler step of §5. The code adds $`10^{-5}`$ to the denominator; since the time grid is $`t_i=i/T`$ with $`i\le T-1`$, $`t`$ never reaches 1, and the last step with $`\Delta t=1/T`$ lands on $`\hat{\mathbf z}_1`$ (up to the tiny offset from the $`10^{-5}`$).
+
+#### 10.3 去质心先验 / The centred prior
+
+$`\mathbf P=\mathbf I-\tfrac1N\mathbf 1\mathbf 1^\top`$ 是到“质心为零”子空间的正交投影（$`\mathbf P^2=\mathbf P=\mathbf P^\top`$，$`\mathbf P\mathbf 1=\mathbf 0`$）。数据坐标也被居中，所以平移自由度被消除：先验、每一步的噪声 $`\mathbf P\boldsymbol\varepsilon`$ 和每一步之后的重新居中都留在同一个子空间里。
+
+$`\mathbf P=\mathbf I-\tfrac1N\mathbf 1\mathbf 1^\top`$ is the orthogonal projection onto the zero-centre-of-mass subspace ($`\mathbf P^2=\mathbf P=\mathbf P^\top`$, $`\mathbf P\mathbf 1=\mathbf 0`$). Data coordinates are centred as well, so translation is removed: the prior, the per-step noise $`\mathbf P\boldsymbol\varepsilon`$ and the re-centring after every step all stay in that subspace.
+
+#### 10.4 从速度到得分 / From velocity to score
+
+给定 $`\mathbf X_1`$ 时，$`\mathbf X_t=(1-t)\mathbf X_0+t\mathbf X_1`$ 且 $`\mathbf X_0\sim\mathcal N(\mathbf 0,\sigma^2\mathbf I)`$，所以 $`\mathbf X_t\mid\mathbf X_1\sim\mathcal N\bigl(t\mathbf X_1,(1-t)^2\sigma^2\mathbf I\bigr)`$。条件得分为
+
+Given $`\mathbf X_1`$, $`\mathbf X_t=(1-t)\mathbf X_0+t\mathbf X_1`$ with $`\mathbf X_0\sim\mathcal N(\mathbf 0,\sigma^2\mathbf I)`$, so $`\mathbf X_t\mid\mathbf X_1\sim\mathcal N\bigl(t\mathbf X_1,(1-t)^2\sigma^2\mathbf I\bigr)`$. The conditional score is
+
+```math
+\nabla_{\mathbf X_t}\log p(\mathbf X_t\mid\mathbf X_1)=-\frac{\mathbf X_t-t\,\mathbf X_1}{(1-t)^2\sigma^2}.
+```
+
+边缘得分是它在后验下的期望（Tweedie / Fisher 恒等式），对 $`\mathbf X_1`$ 线性，于是把 $`\mathbf X_1`$ 换成 $`\hat{\mathbf X}_1=\mathbf X_t+(1-t)\mathbf v_t`$（由 §10.2 反解）：
+
+The marginal score is its posterior expectation (the Tweedie / Fisher identity) and is linear in $`\mathbf X_1`$, so replace $`\mathbf X_1`$ by $`\hat{\mathbf X}_1=\mathbf X_t+(1-t)\mathbf v_t`$ (inverting §10.2):
+
+```math
+\begin{aligned}
+\nabla\log p_t(\mathbf X_t)
+&=-\frac{\mathbf X_t-t\bigl(\mathbf X_t+(1-t)\mathbf v_t\bigr)}{(1-t)^2\sigma^2}
+=-\frac{(1-t)\bigl(\mathbf X_t-t\,\mathbf v_t\bigr)}{(1-t)^2\sigma^2}\\
+&=\frac{t\,\mathbf v_t-\mathbf X_t}{(1-t)\,\sigma^2}
+=\frac{\mathbf s^{\text{code}}_t}{\sigma^2}.
+\end{aligned}
+```
+
+$`\sigma=1`$ 时就是论文 §3.4 的公式；代码的 $`\sigma=3`$ Å，却仍用 $`\mathbf s^{\text{code}}_t`$，这就是勘误 E12。
+
+With $`\sigma=1`$ this is the formula in paper §3.4; the code has $`\sigma=3`$ Å but still uses $`\mathbf s^{\text{code}}_t`$, which is erratum E12.
+
+#### 10.5 为什么 SDE 与 ODE 有相同边缘分布 / Why the SDE has the ODE's marginals
+
+ODE $`\mathrm d\mathbf X=\mathbf v_t\,\mathrm dt`$ 的密度满足连续性方程 $`\partial_t p_t=-\nabla\cdot(p_t\mathbf v_t)`$。对 SDE $`\mathrm d\mathbf X=\bigl(\mathbf v_t+\tfrac12g^2\mathbf s\bigr)\mathrm dt+g\,\mathrm d\mathbf W`$，Fokker–Planck 方程为
+
+The density of the ODE $`\mathrm d\mathbf X=\mathbf v_t\,\mathrm dt`$ obeys the continuity equation $`\partial_t p_t=-\nabla\cdot(p_t\mathbf v_t)`$. For the SDE $`\mathrm d\mathbf X=\bigl(\mathbf v_t+\tfrac12g^2\mathbf s\bigr)\mathrm dt+g\,\mathrm d\mathbf W`$, the Fokker–Planck equation is
+
+```math
+\partial_t p_t=-\nabla\cdot\bigl(p_t\mathbf v_t\bigr)-\tfrac12g^2\,\nabla\cdot\bigl(p_t\,\mathbf s\bigr)+\tfrac12g^2\,\Delta p_t .
+```
+
+若 $`\mathbf s=\nabla\log p_t`$，则 $`p_t\mathbf s=\nabla p_t`$，后两项恰好抵消，任意 $`g(t)`$ 下边缘分布都与 ODE 相同，这正是可以用随机粒子做 FK 重采样的前提。若 $`\mathbf s=\sigma^2\nabla\log p_t`$（代码的情形），剩下 $`-\tfrac12g^2(\sigma^2-1)\Delta p_t`$，是一个**反扩散**项：分布被额外压缩，等效于降温。代码的离散化是 Euler–Maruyama：$`\mathbf X\leftarrow\mathbf X+(\mathbf v+\tfrac12g^2\mathbf s)\Delta t+g\sqrt{\Delta t}\,\mathbf P\boldsymbol\varepsilon`$，取 $`g^2=(1-t)/2`$，在 $`t\to1`$ 时噪声消失。
+
+If $`\mathbf s=\nabla\log p_t`$, then $`p_t\mathbf s=\nabla p_t`$ and the last two terms cancel: for any $`g(t)`$ the marginals equal the ODE's, which is what allows stochastic particles for FK resampling. If $`\mathbf s=\sigma^2\nabla\log p_t`$ (the code's case), what remains is $`-\tfrac12g^2(\sigma^2-1)\Delta p_t`$, an **anti-diffusion** term: the distribution is squeezed, like lowering the temperature. The code discretises with Euler–Maruyama, $`\mathbf X\leftarrow\mathbf X+(\mathbf v+\tfrac12g^2\mathbf s)\Delta t+g\sqrt{\Delta t}\,\mathbf P\boldsymbol\varepsilon`$, with $`g^2=(1-t)/2`$, so the noise vanishes as $`t\to1`$.
+
+#### 10.6 Feynman–Kac 重采样 / Feynman–Kac resampling
+
+目标 $`p_{\text{target}}\propto p_\theta\,e^{-\lambda E}`$ 无法直接采样。序贯蒙特卡洛的做法是：在若干中间时刻 $`t_1\lt t_2\lt\dots`$ 用势函数 $`G_{t_m}`$ 给粒子加权并重采样，只要这些势函数的乘积在终点等于目标倾斜，最终粒子就（渐近）服从目标分布。以 `difference` 势为例，乘积可以伸缩相消：
+
+The target $`p_{\text{target}}\propto p_\theta\,e^{-\lambda E}`$ cannot be sampled directly. Sequential Monte Carlo weights and resamples particles with potentials $`G_{t_m}`$ at intermediate times $`t_1\lt t_2\lt\dots`$; as long as the product of the potentials equals the target tilt at the end, the final particles follow the target (asymptotically). For the `difference` potential the product telescopes:
+
+```math
+\prod_{m=2}^{M}G_{t_m}=\prod_{m=2}^{M}e^{\lambda(\mathcal E_{t_{m-1}}-\mathcal E_{t_m})}=e^{\lambda\mathcal E_{t_1}}\,e^{-\lambda\mathcal E_{t_M}}\;\propto\;e^{-\lambda\mathcal E_{t_M}} .
+```
+
+`immediate` 势每次直接用 $`e^{-\lambda\mathcal E_t}`$，并在重采样后丢弃旧权重；它不再严格伸缩，但实验上最好（论文图 6）。代码中归一化权重写成 softmax：
+
+The `immediate` potential uses $`e^{-\lambda\mathcal E_t}`$ each time and drops the old weights after resampling; it no longer telescopes exactly but works best in practice (paper Figure 6). In the code the normalised weights are a softmax:
+
+```math
+w_k=\frac{G^{(k)}_t{}^{\lambda}}{\sum_{k'}G^{(k')}_t{}^{\lambda}}=\mathrm{softmax}_k\bigl(\lambda\log G^{(k)}_t\bigr),\qquad
+e^{-\lambda\,E_{\text{tot}}/N}=e^{-(\lambda/N)\,E_{\text{tot}}} .
+```
+
+第二式说明：代码用的是每原子能量，等价于对总能量用强度 $`\lambda/N`$，所以大晶胞被倾斜得更弱。
+
+The second identity shows that using per-atom energy is the same as tilting the total energy with strength $`\lambda/N`$, so larger cells are tilted more weakly.
+
+#### 10.7 晶格矩阵与最近像距离 / Lattice matrix and minimum-image distance
+
+ASE 取向（ODAC25）下，行向量形式的晶格矩阵为（pymatgen 取向只差一个整体旋转，见 `src/evaluation/cell.py`）：
+
+In the ASE orientation (ODAC25) the lattice matrix with row vectors is as follows (the pymatgen orientation differs by an overall rotation; see `src/evaluation/cell.py`):
+
+```math
+L=\begin{pmatrix}a&0&0\\ b\cos\gamma&b\sin\gamma&0\\ c\cos\beta&c\,\dfrac{\cos\alpha-\cos\beta\cos\gamma}{\sin\gamma}&c_z\end{pmatrix},\qquad
+c_z=\sqrt{c^2-c_x^2-c_y^2}.
+```
+
+分数坐标 $`\mathbf f=\mathbf x L^{-1}`$。两原子的最近像距离取分数差就近取整后，再在 27 个相邻像中取最小：
+
+Fractional coordinates are $`\mathbf f=\mathbf x L^{-1}`$. The minimum-image distance rounds the fractional difference to the nearest image and then takes the minimum over the 27 neighbouring images:
+
+```math
+d^{\,\text{MIC}}_{ij}=\min_{\mathbf n\in\{-1,0,1\}^3}\Bigl\lVert\bigl(\Delta\mathbf f_{ij}-\mathrm{round}(\Delta\mathbf f_{ij})+\mathbf n\bigr)L\Bigr\rVert,\qquad \Delta\mathbf f_{ij}=\mathbf f_i-\mathbf f_j .
+```
+
+#### 10.8 RMSD 的归一化 / RMSD normalisation
+
+pymatgen `StructureMatcher` 先在容差内找最佳的原子对应和晶格对齐，再报告按“每原子平均自由长度”归一化的位移：
+
+pymatgen `StructureMatcher` first finds the best atom correspondence and lattice alignment within tolerance, then reports the displacement normalised by the average free length per atom:
+
+```math
+\mathrm{RMSD}=\frac{1}{(V/N)^{1/3}}\sqrt{\frac1N\sum_{i=1}^{N}\bigl\lVert\Delta\mathbf x_i\bigr\rVert^2}.
+```
+
+因此表 1 中的 RMSD 无量纲，并且在大小不同的晶胞之间可比。
+
+So the RMSD in Table 1 is dimensionless and comparable across cells of different size.
 
 ---
 
