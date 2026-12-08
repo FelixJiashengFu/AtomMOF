@@ -52,7 +52,7 @@ class MLIPEnergy(nn.Module):
             atomic_numbers: (B, N) Atomic numbers (Int)
             atom_mask: (B, N) Mask for valid atoms
         Returns:
-            penalty energy: (B,) Soft atomic overlap penalty energy
+            energy: (B,) MLIP energy per atom (eV/atom)
         """
         atomic_data_list = self.convert_to_atomic_data(cart_coords, lattice_params, atomic_numbers, atom_mask)
         batch = data_list_collater(atomic_data_list, otf_graph=True)

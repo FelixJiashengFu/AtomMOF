@@ -1,7 +1,5 @@
 from typing import Optional
 
-from nbformat import convert
-
 from src.data.generator.base import BlockGenerator
 from src.data.types import Fragment, Block
 from src.utils.mol_utils import (

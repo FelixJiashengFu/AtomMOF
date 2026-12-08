@@ -5,7 +5,7 @@ from torch.nn import Module
 from lightning.pytorch.utilities import rank_zero_info
 
 from src.models.loss.mic_dist import mic_pairwise_dist
-from src.models.energy import AtomicOverlapEnergy, MLIPEnergy
+from src.models.energy.atomic_overlap import AtomicOverlapEnergy
 from src.models.simple.layers import AtomAttentionEncoder, AtomAttentionDecoder, TokenTransformer
 from src.models.modules.utils import LinearNoBias, center_random_augmentation, default
 from src.data.prior.prior_sampler import PriorSampler
@@ -441,7 +441,9 @@ class AtomFlowMatching(Module):
                     tolerance=steering_args["tolerance"],
                 ).to(self.device)
             elif energy_fn == "mlip":
-                potential_fn = MLIPEnergy(data=steering_args['data'], device='cuda')
+                # Imported here so that fairchem is only needed when MLIP steering is used
+                from src.models.energy.mlip import MLIPEnergy
+                potential_fn = MLIPEnergy(data=steering_args['data'], device=str(self.device))
             else:
                 raise ValueError(f"Unknown energy function: {energy_fn}")
 
