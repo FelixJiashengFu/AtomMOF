@@ -194,7 +194,7 @@ What the code actually optimises (`loss_type: l1`, `use_dist_loss: false`). For 
 \mathcal L_{\text{coord}} &= \frac{1}{N}\sum_{i=1}^{N}\sum_{k=1}^{3}\bigl\lvert\hat X_{1,ik}-X_{1,ik}\bigr\rvert,\\
 \mathcal L_{\text{len}} &= \frac13\sum_{k=1}^{3}\bigl\lvert\hat d_{k}-d_{k}\bigr\rvert,\qquad
 \mathcal L_{\text{ang}} = \frac13\sum_{k=1}^{3}\bigl\lvert\hat \phi_{k}-\phi_{k}\bigr\rvert,\\
-\mathcal L &= \operatorname{mean}_{\text{batch}}\bigl(1.0\,\mathcal L_{\text{coord}}+1.0\,\mathcal L_{\text{len}}+0.01\,\mathcal L_{\text{ang}}\bigr).
+\mathcal L &= \mathrm{mean}_{\text{batch}}\bigl(1.0\,\mathcal L_{\text{coord}}+1.0\,\mathcal L_{\text{len}}+0.01\,\mathcal L_{\text{ang}}\bigr).
 \end{aligned}
 ```
 
@@ -250,7 +250,7 @@ Sizes (Appendix C, Table 6; code in `configs/model/simple.yaml` and the training
 Each atom's feature is a 10-d concatenation: local coordinates 3, formal charge 1, padding mask 1, **atomic number as one real number** 1, and a one-hot block type 4 (NODE / LINKER / SOLVENT / ADSORBATE):
 
 ```math
-\mathbf f_i=\bigl[\mathbf x^{\text{ref}}_i,\;\zeta_i,\;m_i,\;Z_i,\;\operatorname{onehot}(\mathsf T_i)\bigr]\in\mathbb R^{10},\qquad \mathbf c_i=W_c\,\mathbf f_i
+\mathbf f_i=\bigl[\mathbf x^{\text{ref}}_i,\;\zeta_i,\;m_i,\;Z_i,\;\mathrm{onehot}(\mathsf T_i)\bigr]\in\mathbb R^{10},\qquad \mathbf c_i=W_c\,\mathbf f_i
 ```
 
 几何项（位移、距离、掩码嵌入）只在同一构件、且双方都不是填充位时开启；键嵌入、$`\mathbf c_i,\mathbf c_j`$ 投影和 MLP 则加到**所有**原子对上（包括跨构件对）。代码中的距离特征是 $`1/(1+\lVert\mathbf D_{ij}\rVert^2)`$，不是论文写的 $`\lVert\mathbf D_{ij}\rVert`$：
@@ -329,8 +329,8 @@ Inside the attention there is one more LayerNorm and a sigmoid gate (AF3 style).
 ```math
 \begin{aligned}
 \hat{\mathbf s}&=\mathrm{LN}(\mathbf s),\\
-A^h_{ij}&=\operatorname{softmax}_j\Bigl(\frac{(W_Q\hat{\mathbf s}_i)^h\cdot(W_K\hat{\mathbf s}_j)^h}{\sqrt{d_h}}+\bigl[W_b\,\mathrm{LN}(\mathbf z_{ij})\bigr]_h-10^6(1-m_j)\Bigr),\\
-\mathbf o_i&=W_o\Bigl(\operatorname{sigmoid}(W_g\hat{\mathbf s}_i)\odot\bigl\Vert_h\textstyle\sum_j A^h_{ij}(W_V\hat{\mathbf s}_j)^h\Bigr).
+A^h_{ij}&=\mathrm{softmax}_j\Bigl(\frac{(W_Q\hat{\mathbf s}_i)^h\cdot(W_K\hat{\mathbf s}_j)^h}{\sqrt{d_h}}+\bigl[W_b\,\mathrm{LN}(\mathbf z_{ij})\bigr]_h-10^6(1-m_j)\Bigr),\\
+\mathbf o_i&=W_o\Bigl(\mathrm{sigmoid}(W_g\hat{\mathbf s}_i)\odot\bigl\Vert_h\textstyle\sum_j A^h_{ij}(W_V\hat{\mathbf s}_j)^h\Bigr).
 \end{aligned}
 ```
 
@@ -342,7 +342,7 @@ Attention is dense, $`O(N^2)`$, and the pair tensor has shape $`B\times N\times 
 
 ```math
 \mathbf X_0=\mathbf P\,(\sigma\boldsymbol\varepsilon),\ \ \sigma=3\,\text{Å},\qquad
-d_k\sim\operatorname{LogNormal}(\mu_k,\omega_k),\qquad \phi_k\sim\mathcal U[60^\circ,120^\circ]
+d_k\sim\mathrm{LogNormal}(\mu_k,\omega_k),\qquad \phi_k\sim\mathcal U[60^\circ,120^\circ]
 ```
 
 $`\mathbf P=\mathbf I-\tfrac1N\mathbf 1\mathbf 1^\top`$ 去质心（仅对真实原子）。$`\boldsymbol\mu=(2.55,2.75,2.96)`$、$`\boldsymbol\omega=(0.37,0.30,0.31)`$（对 ln Å），对应中位数约 12.8、15.6、19.3 Å。BWDB 与 ODAC25 共用这一组参数（`configs/data/prior_sampler/base.yaml`）。配置项名为 `variance: 3.0`，但代码用它乘标准正态，实为**标准差**。
@@ -399,7 +399,7 @@ p_{\text{target}}(\mathbf X,\boldsymbol\ell\mid\mathcal B)\;\propto\;p_\theta(\m
 In the code, $`E`$ is the MLIP **per-atom** energy $`\mathcal E=E_{\text{tot}}/N`$ (eV/atom), evaluated on the current clean prediction $`\hat{\mathcal S}_1`$. Every $`r`$ steps (once $`t\ge t_{\text{start}}`$), the $`K`$ particles of the same input are resampled:
 
 ```math
-w_k=\frac{\exp\bigl(\lambda\log G^{(k)}_t\bigr)}{\sum_{k'}\exp\bigl(\lambda\log G^{(k')}_t\bigr)},\qquad j_k\sim\operatorname{Multinomial}(w_1,\dots,w_K)
+w_k=\frac{\exp\bigl(\lambda\log G^{(k)}_t\bigr)}{\sum_{k'}\exp\bigl(\lambda\log G^{(k')}_t\bigr)},\qquad j_k\sim\mathrm{Multinomial}(w_1,\dots,w_K)
 ```
 
 | 模式 mode | $`\log G_t`$（代码 / code） |
@@ -430,7 +430,7 @@ E_{\text{overlap}}=\sum_{i<j}\max\bigl(0,\;\tau(r_i+r_j)-d^{\,\text{MIC}}_{ij}\b
 
 ```math
 \mathrm{COV}_{\text{sys}}=\frac{1}{\lvert\mathcal D\rvert}\sum_{n=1}^{\lvert\mathcal D\rvert}\mathbb 1\Bigl[\exists\,\hat{\mathcal S}\in\hat{\mathcal D}:\ \hat{\mathcal S}\ \text{matches}\ \mathcal S^{(n)}\Bigr],\qquad
-\mathrm{COV}=\operatorname{mean}_{\text{systems}}\,\mathrm{COV}_{\text{sys}}
+\mathrm{COV}=\mathrm{mean}_{\text{systems}}\,\mathrm{COV}_{\text{sys}}
 ```
 
 - **结构有效性 / structural validity**（`structure_validity.py`）：$`\min_{i\ne j}d_{ij}\ge0.5`$ Å 且 $`V\ge0.1`$ Å³。\

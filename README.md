@@ -108,7 +108,7 @@ The paper writes a single $`\lambda_{\text{lattice}}`$; the code weights lengths
 
 ```math
 \mathbf X_0=\mathbf P(\sigma\boldsymbol\varepsilon),\ \ \boldsymbol\varepsilon\sim\mathcal N(\mathbf 0,\mathbf I),\ \ \mathbf P=\mathbf I-\tfrac1N\mathbf 1\mathbf 1^\top;\qquad
-d_k\sim\operatorname{LogNormal}(\mu_k,\omega_k);\qquad \phi_k\sim\mathcal U[60^\circ,120^\circ]
+d_k\sim\mathrm{LogNormal}(\mu_k,\omega_k);\qquad \phi_k\sim\mathcal U[60^\circ,120^\circ]
 ```
 
 代码中 $`\sigma=3`$ Å（论文写的是单位方差，见勘误 E1），$`\boldsymbol\mu=(2.55,2.75,2.96)`$、$`\boldsymbol\omega=(0.37,0.30,0.31)`$，对应边长中位数约 12.8、15.6、19.3 Å；两个数据集共用（`configs/data/prior_sampler/base.yaml`）。
@@ -140,7 +140,7 @@ flowchart TD
 
 ```math
 \begin{aligned}
-\mathbf c_i&=W_c\,[\mathbf x^{\text{ref}}_i,\zeta_i,m_i,Z_i,\operatorname{onehot}(\mathsf T_i)],\qquad
+\mathbf c_i&=W_c\,[\mathbf x^{\text{ref}}_i,\zeta_i,m_i,Z_i,\mathrm{onehot}(\mathsf T_i)],\qquad
 \mathbf D_{ij}=\mathbf x^{\text{ref}}_j-\mathbf x^{\text{ref}}_i,\qquad \nu_{ij}=m_im_j\,\mathbb 1[b_i=b_j],\\
 \mathbf p_{ij}&=\nu_{ij}\Bigl(W_D\mathbf D_{ij}+\frac{\mathbf w_r}{1+\lVert\mathbf D_{ij}\rVert^2}+\mathbf w_v \nu_{ij}\Bigr)+\mathrm{Emb}_{\text{bond}}[\kappa_{ij}]
 +W_q\,\mathrm{ReLU}(\mathbf c_i)+W_k\,\mathrm{ReLU}(\mathbf c_j),\\
@@ -180,8 +180,8 @@ Internally the network works in nm and radians: input coordinates and edge lengt
 (\boldsymbol\eta_1,\boldsymbol\xi_1,\boldsymbol\rho_1,\boldsymbol\eta_2,\boldsymbol\xi_2,\boldsymbol\rho_2)&=\mathrm{Lin}\bigl(\mathrm{SiLU}(\mathrm{MLP}(\mathrm{sinusoid}(t)))\bigr),\\
 \mathbf s&\leftarrow\mathbf s+\boldsymbol\rho_1\odot\mathrm{Attn}\bigl(\mathrm{LN}(\mathbf s)\odot(1+\boldsymbol\xi_1)+\boldsymbol\eta_1;\mathbf z\bigr),\\
 \mathbf s&\leftarrow\mathbf s+\boldsymbol\rho_2\odot\mathrm{MLP}\bigl(\mathrm{LN}(\mathbf s)\odot(1+\boldsymbol\xi_2)+\boldsymbol\eta_2\bigr),\\
-A^h_{ij}&=\operatorname{softmax}_j\Bigl(\tfrac{(W_Q\hat{\mathbf s}_i)^h\cdot(W_K\hat{\mathbf s}_j)^h}{\sqrt{d_h}}+\bigl[W_b\,\mathrm{LN}(\mathbf z_{ij})\bigr]_h-10^6(1-m_j)\Bigr),\\
-\mathbf o_i&=W_o\Bigl(\operatorname{sigmoid}(W_g\hat{\mathbf s}_i)\odot\bigl\Vert_h\textstyle\sum_j A^h_{ij}(W_V\hat{\mathbf s}_j)^h\Bigr).
+A^h_{ij}&=\mathrm{softmax}_j\Bigl(\tfrac{(W_Q\hat{\mathbf s}_i)^h\cdot(W_K\hat{\mathbf s}_j)^h}{\sqrt{d_h}}+\bigl[W_b\,\mathrm{LN}(\mathbf z_{ij})\bigr]_h-10^6(1-m_j)\Bigr),\\
+\mathbf o_i&=W_o\Bigl(\mathrm{sigmoid}(W_g\hat{\mathbf s}_i)\odot\bigl\Vert_h\textstyle\sum_j A^h_{ij}(W_V\hat{\mathbf s}_j)^h\Bigr).
 \end{aligned}
 ```
 
