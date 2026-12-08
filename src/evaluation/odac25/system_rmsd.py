@@ -16,6 +16,10 @@ from pymatgen.core import Structure
 from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.analysis.structure_matcher import StructureMatcher
 
+from src.data.const import block_type_ids
+
+ADSORBATE = block_type_ids['ADSORBATE']
+
 
 def to_numpy_dict(prediction: Dict) -> Dict:
     """Converts all torch Tensors in a dict to numpy arrays."""
@@ -132,9 +136,9 @@ def process_system(
         if mask_mode == 'all':
             mask = np.ones(prediction['atom_types'].shape[0], dtype=bool)
         elif mask_mode == 'framework':
-            mask = atom_block_type != 3
+            mask = atom_block_type != ADSORBATE
         elif mask_mode == 'adsorbate':
-            mask = atom_block_type == 3
+            mask = atom_block_type == ADSORBATE
         else:
             raise ValueError(f"Invalid mask_mode: {mask_mode}")
         

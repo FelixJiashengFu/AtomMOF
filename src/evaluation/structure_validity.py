@@ -16,6 +16,9 @@ from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.core import Structure
 
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.data.const import block_type_ids
+
+ADSORBATE = block_type_ids['ADSORBATE']
 
 
 def structure_validity(crystal: Structure, cutoff=0.5) -> bool:
@@ -28,7 +31,7 @@ def structure_validity(crystal: Structure, cutoff=0.5) -> bool:
     else:
         return True
 
-def compute_structure_validity(pred_dict, num_samples, data, cutoff=0.5, remove_solvent=True) -> List[Dict[str, Any]]:
+def compute_structure_validity(pred_dict, num_samples, data, cutoff=0.5, remove_adsorbate=True) -> List[Dict[str, Any]]:
     """
     Computes validity for all samples in a single prediction dictionary.
     Returns a list of dictionaries with validity results for each sample.
@@ -42,8 +45,8 @@ def compute_structure_validity(pred_dict, num_samples, data, cutoff=0.5, remove_
                 for k in range(num_samples)]
     
     # Create mask for atoms
-    if remove_solvent:
-        mask = pred_dict['atom_block_type'] != 3 # Ignore solvent atoms
+    if remove_adsorbate:
+        mask = pred_dict['atom_block_type'] != ADSORBATE  # Drop adsorbate atoms (framework only)
     else:
         mask = torch.ones_like(pred_dict['atom_types'], dtype=bool)
 
@@ -56,8 +59,8 @@ def compute_structure_validity(pred_dict, num_samples, data, cutoff=0.5, remove_
         pred_coords = pred_dict['generated_coords'][k]
         pred_atom_types = pred_dict['atom_types']
         
-        # Apply solvent mask if requested
-        if remove_solvent:
+        # Apply adsorbate mask if requested
+        if remove_adsorbate:
             current_atom_types = pred_atom_types[mask]
             current_coords = pred_coords[mask]
         else:
@@ -138,7 +141,7 @@ def main(args):
             args.num_samples, 
             data=args.data,
             cutoff=args.cutoff, 
-            remove_solvent=args.remove_solvent
+            remove_adsorbate=args.remove_adsorbate
         )
         for pred_dict in prediction_list
     ] 
@@ -180,7 +183,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--pred_dir', type=str, required=True)
     parser.add_argument('--data', type=str, required=True, choices=DATASETS)
-    parser.add_argument('--keep_solvent', action='store_false', dest='remove_solvent')
+    parser.add_argument('--keep_adsorbate', '--keep_solvent', action='store_false', dest='remove_adsorbate',
+                        help='Keep adsorbate atoms (block type ADSORBATE); by default they are dropped. '
+                             '--keep_solvent is the old, misleading name of this flag.')
     parser.add_argument('--num_samples', type=int, default=None)
     parser.add_argument('--cutoff', type=float, default=0.5)
     parser.add_argument('--num_cpus', type=int, default=16)

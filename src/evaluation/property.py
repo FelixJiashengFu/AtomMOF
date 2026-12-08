@@ -12,16 +12,19 @@ from ase import Atoms
 from ase.io import write
 from src.utils.zeopp_utils import mof_properties
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.data.const import block_type_ids
+
+ADSORBATE = block_type_ids['ADSORBATE']
 
 
-def compute_properties(pred_dict: Dict, data_idx: int, zeo_dir: Path, data: str, remove_solvent: bool = True, sample_idx: int = 0, use_gt: bool = False) -> Optional[Dict]:
+def compute_properties(pred_dict: Dict, data_idx: int, zeo_dir: Path, data: str, remove_adsorbate: bool = True, sample_idx: int = 0, use_gt: bool = False) -> Optional[Dict]:
     # Handle OOM exception
     if pred_dict is None:
         return None
 
     # Create mask 
-    if remove_solvent:
-        mask = pred_dict['atom_block_type'] != 3 # Ignore solvent atoms
+    if remove_adsorbate:
+        mask = pred_dict['atom_block_type'] != ADSORBATE  # Drop adsorbate atoms (framework only)
     else:
         mask = torch.ones_like(pred_dict['atom_types'], dtype=bool)
 
@@ -86,7 +89,7 @@ def main(args):
         compute_properties,
         zeo_dir=zeo_dir,
         data=args.data,
-        remove_solvent=args.remove_solvent,
+        remove_adsorbate=args.remove_adsorbate,
         use_gt=args.use_gt
     )
 
@@ -116,7 +119,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--pred_dir", type=str)
     parser.add_argument("--data", type=str, required=True, choices=DATASETS)
-    parser.add_argument('--keep_solvent', action='store_false', dest='remove_solvent') # default: solvent removed
+    parser.add_argument('--keep_adsorbate', '--keep_solvent', action='store_false', dest='remove_adsorbate',
+                        help='Keep adsorbate atoms (block type ADSORBATE); by default they are dropped. '
+                             '--keep_solvent is the old, misleading name of this flag.')
     parser.add_argument('--use_gt', action='store_true', dest='use_gt') # default: use predictions
     parser.add_argument("--num_cpus", type=int, default=48)
     args = parser.parse_args()
