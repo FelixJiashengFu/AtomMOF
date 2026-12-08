@@ -246,7 +246,7 @@ Each input keeps $`K`$ particles. When $`t\ge t_{\text{start}}`$ and the step in
 Defaults are $`\lambda=2`$, $`r=5`$, $`t_{\text{start}}=0.8`$. After sampling, `collate_predictions.py` keeps only the particle with the lowest final energy for each (input, sample). With the default 10 sampling steps no step has both $`t\ge0.8`$ and $`i\bmod5=0`$, so FK never resamples; use about 200 steps for steering. For ODAC25 an overlap penalty can serve as the energy instead (`energy_fn: atomic_overlap`, $`\tau=0.8`$, minimum-image distances):
 
 ```math
-E_{\text{overlap}}=\sum_{i<j}\max\bigl(0,\ \tau(r_i+r_j)-d_{ij}\bigr)^2
+E_{\text{overlap}}=\sum_{i\lt j}\max\bigl(0,\ \tau(r_i+r_j)-d_{ij}\bigr)^2
 ```
 
 ### 7 评测指标 Metrics
@@ -269,8 +269,8 @@ E_{\text{overlap}}=\sum_{i<j}\max\bigl(0,\ \tau(r_i+r_j)-d_{ij}\bigr)^2
   **Formation-energy error:** $`\Delta E_f=E(\hat{\mathcal S})/N-E(\mathcal S)/N`$ (eV/atom). The paper says it evaluates with held-out eSEN; in the repo's default pipeline, steering and evaluation load the same `esen_sm_odac25_full.pt`.
 - **Zeo++ 性质**：VSA、GSA、AV、UCV、VF、PLD、LCD、密度的 RMSE。\
   **Zeo++ properties:** RMSE of VSA, GSA, AV, UCV, VF, PLD, LCD and density.
-- **吸附能成功率（论文 §5.2）**：300 步内弛豫到 $`F_{\max}<0.05`$ eV/Å，且 $`\varepsilon_{\min}=\min_{\hat{\mathcal S}}\Delta E_{\text{ads}}(\hat{\mathcal S})-\min_{\mathcal S}\Delta E_{\text{ads}}(\mathcal S)\le0.1`$ eV。该流程不在仓库中。\
-  **Adsorption-energy success rate (paper §5.2):** relaxation converges within 300 steps to $`F_{\max}<0.05`$ eV/Å, and $`\varepsilon_{\min}=\min_{\hat{\mathcal S}}\Delta E_{\text{ads}}(\hat{\mathcal S})-\min_{\mathcal S}\Delta E_{\text{ads}}(\mathcal S)\le0.1`$ eV. This pipeline is not in the repository.
+- **吸附能成功率（论文 §5.2）**：300 步内弛豫到 $`F_{\max}\lt 0.05`$ eV/Å，且 $`\varepsilon_{\min}=\min_{\hat{\mathcal S}}\Delta E_{\text{ads}}(\hat{\mathcal S})-\min_{\mathcal S}\Delta E_{\text{ads}}(\mathcal S)\le0.1`$ eV。该流程不在仓库中。\
+  **Adsorption-energy success rate (paper §5.2):** relaxation converges within 300 steps to $`F_{\max}\lt 0.05`$ eV/Å, and $`\varepsilon_{\min}=\min_{\hat{\mathcal S}}\Delta E_{\text{ads}}(\hat{\mathcal S})-\min_{\mathcal S}\Delta E_{\text{ads}}(\mathcal S)\le0.1`$ eV. This pipeline is not in the repository.
 
 ### 8 论文到代码对照 Paper-to-code table
 

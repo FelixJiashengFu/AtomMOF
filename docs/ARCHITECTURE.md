@@ -210,7 +210,7 @@ What the code actually optimises (`loss_type: l1`, `use_dist_loss: false`). For 
   An optional MIC distance loss (off by default): the L1 error of minimum-image distances over all pairs within 15 Å, multiplied by the time weight $`w(t)=1+8\,\mathrm{ReLU}(t-0.5)`$.
 
 ```math
-\mathcal L_{\text{dist}}=w(t)\,\frac{\sum_{i\ne j}M_{ij}\,\bigl\lvert\hat d^{\,\text{MIC}}_{ij}-d^{\,\text{MIC}}_{ij}\bigr\rvert}{\sum_{i\ne j}M_{ij}},\qquad M_{ij}=\mathbb 1\bigl[d^{\,\text{MIC}}_{ij}<15\,\text{Å}\bigr]
+\mathcal L_{\text{dist}}=w(t)\,\frac{\sum_{i\ne j}M_{ij}\,\bigl\lvert\hat d^{\,\text{MIC}}_{ij}-d^{\,\text{MIC}}_{ij}\bigr\rvert}{\sum_{i\ne j}M_{ij}},\qquad M_{ij}=\mathbb 1\bigl[d^{\,\text{MIC}}_{ij}\lt 15\,\text{Å}\bigr]
 ```
 
 ---
@@ -418,7 +418,7 @@ Defaults (`configs/predict.yaml`): $`\lambda=2.0`$, $`r=5`$, $`t_{\text{start}}=
 The other energy, `atomic_overlap` (used for ODAC25 in §5.2), is an overlap penalty with $`\tau=0.8`$ on minimum-image distances:
 
 ```math
-E_{\text{overlap}}=\sum_{i<j}\max\bigl(0,\;\tau(r_i+r_j)-d^{\,\text{MIC}}_{ij}\bigr)^2
+E_{\text{overlap}}=\sum_{i\lt j}\max\bigl(0,\;\tau(r_i+r_j)-d^{\,\text{MIC}}_{ij}\bigr)^2
 ```
 
 ### 6.9 评测指标 / Metrics
