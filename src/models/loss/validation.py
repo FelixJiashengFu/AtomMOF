@@ -3,6 +3,7 @@ from pymatgen.core import Structure, Lattice
 from pymatgen.analysis.structure_matcher import StructureMatcher
 
 from src.evaluation.cell import cell_matrix
+from src.data.const import block_type_ids
 
 
 def find_best_match_rmsd(args: tuple) -> list:
@@ -25,7 +26,7 @@ def find_best_match_rmsd(args: tuple) -> list:
 
     # Determine mask
     if match_mode == 'framework':
-        final_mask = atom_mask & (block_type != 3) # Exclude adsorbates
+        final_mask = atom_mask & (block_type != block_type_ids['ADSORBATE']) # Exclude adsorbates
     else:
         final_mask = atom_mask
 

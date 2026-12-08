@@ -15,9 +15,12 @@ from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.analysis.structure_matcher import StructureMatcher
 
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.data.const import block_type_ids
+
+ADSORBATE = block_type_ids['ADSORBATE']
 
 
-def compute_rmsd(pred_dict, num_samples, data, remove_solvent=True, stol=0.5, ltol=0.3, angle_tol=10) -> Tuple[List[float], int]:
+def compute_rmsd(pred_dict, num_samples, data, remove_adsorbate=True, stol=0.5, ltol=0.3, angle_tol=10) -> Tuple[List[float], int]:
     """
     Computes RMSD for all samples in a single prediction dictionary.
     """
@@ -26,8 +29,8 @@ def compute_rmsd(pred_dict, num_samples, data, remove_solvent=True, stol=0.5, lt
         return [np.nan] * num_samples, 0
     
     # Create mask
-    if remove_solvent:
-        mask = pred_dict['atom_block_type'] != 3 # Ignore solvent atoms
+    if remove_adsorbate:
+        mask = pred_dict['atom_block_type'] != ADSORBATE  # Drop adsorbate atoms (framework only)
     else:
         mask = torch.ones_like(pred_dict['atom_types'], dtype=bool)
 
@@ -95,7 +98,7 @@ def main(args):
             pred_dict,
             num_samples=args.num_samples,
             data=args.data,
-            remove_solvent=args.remove_solvent,
+            remove_adsorbate=args.remove_adsorbate,
             stol=args.stol,
             ltol=args.ltol,
             angle_tol=args.angle_tol
@@ -128,7 +131,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--pred_dir', type=str, required=True)
     parser.add_argument('--data', type=str, required=True, choices=DATASETS)
-    parser.add_argument('--keep_solvent', action='store_false', dest='remove_solvent')
+    parser.add_argument('--keep_adsorbate', '--keep_solvent', action='store_false', dest='remove_adsorbate',
+                        help='Keep adsorbate atoms (block type ADSORBATE); by default they are dropped. '
+                             '--keep_solvent is the old, misleading name of this flag.')
     parser.add_argument('--num_samples', type=int, default=None)
     parser.add_argument('--num_cpus', type=int, default=1) # NOTE: 1 is faster
     parser.add_argument('--stol', type=float, default=0.5)

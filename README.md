@@ -2,6 +2,8 @@
 
 [![arXiv](https://img.shields.io/badge/arXiv-2602.07351-b31b1b.svg)](https://www.arxiv.org/abs/2602.07351)
 
+> **Fork of [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF).** 本 fork 的加固改动（缺陷修复、新选项、测试与 CI）见 / Hardening changes in this fork (bug fixes, new options, tests and CI): [FORK_CHANGES.md](FORK_CHANGES.md).
+
 <!-- Add any additional badges here, e.g.: -->
 <!-- [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) -->
 
@@ -52,8 +54,8 @@ wget -qO- https://astral.sh/uv/install.sh | sh
 **Create and activate the environment:**
 
 ```bash
-uv venv atommof  --python 3.10.12
-source atommof /bin/activate
+uv venv atommof --python 3.10.12
+source atommof/bin/activate
 ```
 
 **Install dependencies:**
@@ -96,7 +98,7 @@ CXXFLAGS="-include cstdint" uv pip install -r requirements.txt
 There are two options for preparing the dataset:
 
 1. Use our preprocessed dataset.
-2. Preprocess the dataset yourself: first download the raw dataset from [source](https://link-to-raw-data), then run our scripts for further processing.
+2. Preprocess the dataset yourself: first download the raw datasets (BWDB from [MOFDiff Zenodo](https://zenodo.org/records/10806179), ODAC25 from [Hugging Face](https://huggingface.co/facebook/ODAC25)), then run our scripts for further processing.
 
 <!-- Optional note about building from scratch -->
 <!-- **Note:** If you want to build your own dataset from raw files, start by processing them with the scripts provided in [dependency](https://link), then apply our preprocessing pipeline. -->
@@ -408,7 +410,7 @@ python -m src.evaluation.property \
 
 Feynman-Kac steering requires a pretrained MLIP checkpoint. Download `esen_sm_odac25_full.pt` from [Hugging Face (facebook/ODAC25)](https://huggingface.co/facebook/ODAC25) and place it in the `logs/` directory. To use a different MLIP, see `src/models/energy/mlip.py`.
 
-To generate structures with Feynman-Kac steering, run the prediction script with steering arguments enabled:
+To generate structures with Feynman-Kac steering, run the prediction script with steering arguments enabled (the last six arguments are the steering settings, shown with their default values):
 
 ```bash
 python src/predict.py \
@@ -419,7 +421,6 @@ python src/predict.py \
   predict_args.sampling_steps=200 \
   data.predict_split=test \
   predict_args.use_sde_coords=true \
-  # Steering arguments (default settings)
   predict_args.steering_args.fk_steering=true \
   predict_args.steering_args.num_particles=16 \
   predict_args.steering_args.fk_lambda=2.0 \

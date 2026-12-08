@@ -27,6 +27,8 @@ def set_dir_name(cfg: DictConfig) -> str:
         f"sde_coords-{cfg.predict_args.use_sde_coords}",
         f"fk_steering-{steering_args.fk_steering}",
     ]
+    if cfg.predict_args.get("correct_sde_score", False):
+        name_parts.append("sde_score-corrected")
 
     if steering_args.fk_steering:
         name_parts.extend([
