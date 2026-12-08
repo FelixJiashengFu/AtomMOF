@@ -1,0 +1,23 @@
+# CPU-only test dependencies: everything under tests/ imports, nothing more.
+# Torch is installed separately (CPU wheel in CI, CUDA wheel for training),
+# so it is intentionally not listed here. Used by .github/workflows/tests.yml
+# and installable locally with:  pip install -r requirements-test.txt
+numpy>=2.0,<2.3
+einops
+einx
+jaxtyping
+lightning==2.5.4
+torchmetrics
+pymatgen==2024.10.22
+ase
+scipy
+pebble
+joblib
+pandas
+tqdm
+lmdb
+hydra-core==1.3.2
+hydra-colorlog==1.2.0
+rich
+rootutils
+pytest

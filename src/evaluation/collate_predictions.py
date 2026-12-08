@@ -8,6 +8,11 @@ import torch
 from tqdm import tqdm
 from einops import rearrange
 
+try:
+    from src.evaluation._io import load_prediction_file
+except ImportError:  # run as a standalone script (python src/evaluation/collate_predictions.py)
+    from _io import load_prediction_file  # type: ignore[no-redef]
+
 
 def split_batch_predictions(batch_predictions, batch_indices):
     """
@@ -100,8 +105,14 @@ def main(args):
     pred_dir = Path(args.pred_dir)
     raw_outputs_dir = pred_dir / "raw_outputs"
 
+    if not raw_outputs_dir.is_dir():
+        raise FileNotFoundError(f"Could not find raw outputs directory: {raw_outputs_dir}")
+
     # Get prediction files
     prediction_files = sorted(list(raw_outputs_dir.glob('predictions_*.pt')))
+    if not prediction_files:
+        # Never fall through to saving an empty collation and deleting raw_outputs.
+        raise FileNotFoundError(f"No predictions_*.pt files found in {raw_outputs_dir}")
 
     # Collate predictions
     results = {}
@@ -109,8 +120,8 @@ def main(args):
         batch_indices_file = pred_file.parent / pred_file.name.replace('predictions_', 'batch_indices_')
 
         # Load predictions and batch indices
-        predictions = torch.load(pred_file, map_location='cpu')
-        batch_indices = torch.load(batch_indices_file, map_location='cpu')
+        predictions = load_prediction_file(pred_file)
+        batch_indices = load_prediction_file(batch_indices_file)
 
         # Split batch predictions
         batch_results = split_batch_predictions(predictions, batch_indices)

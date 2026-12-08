@@ -8,6 +8,17 @@ from torch.utils.data.distributed import DistributedSampler
 from torch.utils.data.sampler import BatchSampler
 
 
+def _ddp_sync_device():
+    """Device for the DDP batch-count all-reduce.
+
+    NCCL collectives need CUDA tensors; other backends (e.g. gloo on CPU/MPS)
+    need CPU tensors. Hard-coding ``cuda`` crashed CPU runs.
+    """
+    if dist.get_backend() == "nccl":
+        return torch.device("cuda", torch.cuda.current_device())
+    return torch.device("cpu")
+
+
 class DynamicBatchSampler(BatchSampler):
     def __init__(
         self,
@@ -21,7 +32,8 @@ class DynamicBatchSampler(BatchSampler):
         skip_too_big: bool = False,
         sort_key: Callable = None,
         num_buckets: int = 100,
-        sync_ddp: bool = False
+        sync_ddp: bool = False,
+        seed: int = None
     ):
         """
         A simplified batch sampler that dynamically groups samples into batches.
@@ -41,7 +53,13 @@ class DynamicBatchSampler(BatchSampler):
         self.sync_ddp = sync_ddp
 
         self.distributed = isinstance(self.sampler, DistributedSampler)
-        self.bucket_size = len(dataset) // num_buckets if num_buckets > 0 else len(dataset)
+        # Floor at 1: with fewer samples than buckets the old ``len // num_buckets``
+        # was 0 and ``range(..., step=0)`` crashed on small datasets.
+        self.bucket_size = max(1, len(dataset) // num_buckets) if num_buckets > 0 else len(dataset)
+        # Optional seed: with a seed, shuffling is reproducible per epoch
+        # (seed + epoch); without one it keeps using the global ``random``
+        # module, which ``L.seed_everything`` seeds during training.
+        self.seed = seed
 
         self._epoch = 0
         self._batches: List[List[int]] = []
@@ -65,13 +83,15 @@ class DynamicBatchSampler(BatchSampler):
         # Sort samples by size (for efficiency)
         pairs = sorted(zip(indices, sizes), key=lambda x: x[1])
 
+        rng = random.Random(self.seed + self._epoch) if self.seed is not None else random
+
         # Bucket and shuffle (optional)
         # To reintroduce randomness, shuffle samples within each bucket
         if self.shuffle:
             shuffled_pairs = []
             for i in range(0, len(pairs), self.bucket_size):
                 bucket = pairs[i : i + self.bucket_size]
-                random.shuffle(bucket)
+                rng.shuffle(bucket)
                 shuffled_pairs.extend(bucket)
             pairs = shuffled_pairs
         
@@ -104,11 +124,11 @@ class DynamicBatchSampler(BatchSampler):
         
         # Shuffle the order of batches
         if self.shuffle and self.shuffle_batches:
-            random.shuffle(batches)
+            rng.shuffle(batches)
         
         # DDP synchronization
         if self.distributed and self.sync_ddp:
-            num_batches = torch.tensor(len(batches), device='cuda')
+            num_batches = torch.tensor(len(batches), device=_ddp_sync_device())
             dist.all_reduce(num_batches, op=dist.ReduceOp.MIN)
             # Truncate to the minimum number of batches across all processes
             batches = batches[:num_batches.item()]

@@ -63,12 +63,21 @@ def set_callbacks(cfg: DictConfig, output_dir: Path) -> list:
 
 
 def predict(cfg: DictConfig):
-    assert cfg.ckpt_path
+    if not cfg.get("ckpt_path"):
+        raise ValueError(
+            "cfg.ckpt_path is required for prediction. "
+            "Pass it on the command line, e.g. ckpt_path=/path/to/last.ckpt"
+        )
     ckpt_path = Path(cfg.ckpt_path)
-    ckpt_dir = ckpt_path.parents[1]
+    if not ckpt_path.is_file():
+        raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+    # Predictions go next to the run directory (..../runs/<date>/checkpoints/x.ckpt
+    # -> ..../runs/<date>/predictions/...); fall back to the checkpoint's own
+    # directory for a bare filename instead of crashing on parents[1].
+    ckpt_dir = ckpt_path.parents[1] if len(ckpt_path.parents) > 1 else ckpt_path.parent
 
-    # Set seed
-    if cfg.get("seed"):
+    # Set seed (seed=0 is valid and must not be skipped)
+    if cfg.get("seed") is not None:
         L.seed_everything(cfg.seed, workers=True)
 
     # Load datamodule

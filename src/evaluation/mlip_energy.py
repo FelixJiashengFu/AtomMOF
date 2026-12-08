@@ -15,6 +15,7 @@ from ase import Atoms
 from tqdm import tqdm
 
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.evaluation._io import load_prediction_file
 
 
 @dataclass
@@ -183,7 +184,7 @@ def main(args):
         raise FileNotFoundError(f"Could not find {collated_file}")
         
     print(f"Loading predictions from {collated_file}...")
-    prediction_list = torch.load(collated_file, map_location='cpu')
+    prediction_list = load_prediction_file(collated_file)
 
     # 2. Setup directories
     output_dir, logs_dir = setup_directories(pred_dir, args.mlip_model, args.data)

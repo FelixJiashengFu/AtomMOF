@@ -12,6 +12,7 @@ from ase import Atoms
 from ase.io import write
 from src.utils.zeopp_utils import mof_properties
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.evaluation._io import load_prediction_file
 from src.data.const import block_type_ids
 
 ADSORBATE = block_type_ids['ADSORBATE']
@@ -75,7 +76,7 @@ def main(args):
 
     # Get prediction file
     collated_file = pred_dir / 'collated_predictions.pt'
-    prediction_list = torch.load(collated_file, map_location='cpu')
+    prediction_list = load_prediction_file(collated_file)
     
     # Create save directory
     zeo_dir = Path(args.pred_dir) / f"zeo_{args.data}"

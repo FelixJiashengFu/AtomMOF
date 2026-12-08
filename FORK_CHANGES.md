@@ -27,16 +27,39 @@ Upstream: [nayoung10/AtomMOF](https://github.com/nayoung10/AtomMOF) `v1.1.0` (`6
 - **`optimal_transport: true`** 现在会警告：它只置换目标坐标，可能把原子与其他构件的目标配对。\
   **`optimal_transport: true`** now warns: it permutes only the target coordinates and can pair atoms with targets from another block.
 
+## 第二轮全仓加固 / Round 2: full-repo hardening
+
+分支 `harden/round2-full-repo`。原则同上：默认数值行为不变、已发布权重与数据集格式不变；每一处只改有实锤证据的问题，并有回归测试（`tests/test_hardening_round2.py`）。
+
+Branch `harden/round2-full-repo`. Same rule: default numerics, released checkpoints and dataset formats unchanged; every change fixes an evidenced problem and has a regression test.
+
+| 区域 Area | 问题 Problem → 改动 Change |
+|---|---|
+| 评估脚本加载 / Evaluation loading | 7 处 `torch.load(...)` 无 `weights_only`，伪造的 `.pt` 可在加载时执行代码 → 统一走 `src/evaluation/_io.load_prediction_file`（`weights_only=True` + 明确的缺文件报错）；预测文件本就只含 Tensor/dict/list/标量，实测兼容。/ All 7 `torch.load` sites now go through one loader with `weights_only=True`; prediction files only contain tensors/dicts/lists/scalars, verified compatible. |
+| `collate_predictions` | `raw_outputs/` 不存在或为空时旧代码会保存空结果并删掉原始文件 → 先显式报错、拒绝继续。/ Missing or empty `raw_outputs/` now raises instead of saving an empty collation and deleting the raw outputs. |
+| 动态批量采样 / Dynamic sampler | 样本数 < `num_buckets` 时 `bucket_size=0` 导致 `range(step=0)` 崩溃；DDP 同步设备写死 `cuda`（CPU/gloo 崩溃）；打散不可复现 → `bucket_size` 下限 1；设备按后端选（NCCL→当前 CUDA 卡，其余→CPU）；新增可选 `seed`（`seed+epoch` 复现，默认关）。/ Small-dataset crash, hard-coded CUDA device, and unseeded shuffling fixed; new optional `seed` (default off). |
+| `OverfitSampler` | `dataset_len=0` 时除零崩溃（晦涩报错），无种子选项 → 明确 `ValueError` + 可选 `seed`。/ Clear `ValueError` for an empty dataset, optional `seed`. |
+| 种子为 0 / Seed 0 | `train.py`/`predict.py` 用 `if cfg.seed:` 判断，`seed: 0` 被当未设置 → 改为 `is not None`。/ `seed=0` was treated as unset; now honoured. |
+| 预测入口 / Predict entry | `assert cfg.ckpt_path` 在优化模式下被剥离，缺检查点时报错晦涩 → 明确的 `ValueError`/`FileNotFoundError`，裸文件名时输出目录不再在 `parents[1]` 崩溃。/ Explicit errors instead of `assert`; bare checkpoint filenames no longer crash on `parents[1]`. |
+| Zeo++ 调用 / Zeo++ calls | `subprocess.run` 不查退出码，失败后读到上一个结构残留的输出并静默报错 → 统一 `_run_zeo`：二进制缺失明确报错、`check=True`、失败信息带 stderr。/ Failed Zeo++ runs no longer silently reuse stale output files. |
+| LMDB 工具 / LMDB utils | 缺 key 时 `pickle.loads(None)` 报错晦涩；key 编码只支持 ASCII → 明确 `KeyError`；改 UTF-8（ASCII key 不变）。模块文档写明 pickle 的信任边界：只读自己生成/可信来源的数据集。/ Clear `KeyError` for missing keys; UTF-8 keys; pickle trust boundary documented. |
+| 训练脚本 / Training scripts | 用 `eval $CMD` 拼命令（路径含空格即坏、不可审计）；`START_STAGE` 非法值（如 9、abc）被静默跳过却打印“成功”；找不到上阶段检查点时仍继续跑（无预训练权重静默退化）→ 改 bash 数组命令；`START_STAGE` 只接受 1/2/3；检查点查找失败即停。/ `eval` string execution replaced by a bash array; invalid `START_STAGE` rejected; missing previous-stage checkpoint now stops the pipeline. |
+| 测试依赖与 CI / Test deps & CI | CI 里手写一份与文档重复的依赖清单（容易漂移），只测 Python 3.10 → 新增单一来源 `requirements-test.txt` 供 CI 与本地共用；矩阵扩到 3.10/3.11/3.12。本地与 CI 同跑 `python -m pytest -q tests`。/ Test dependencies now have a single source of truth (`requirements-test.txt`); CI matrix adds Python 3.11 and 3.12. |
+| 仓库卫生 / Repo hygiene | `.gitignore` 没挡检查点/预测产物（几百 MB 的 `.pt`/.ckpt 一不留神就进库）→ 补 `*.ckpt/*.pt/*.pth/*.pkl`、`wandb/`、`.env.*`（保留 `.env.example`）。`Makefile clean` 用管道喂 `xargs rm -rf`（输入为空时在某些系统会空跑删除）→ 改 `find -delete/-exec rm -rf {} +`，`clean-logs` 不再依赖 `logs/**` glob。/ Artifact ignores added; `make clean` no longer pipes possibly-empty input into `rm -rf`. |
+| 代码细节 / Details | `atomic_overlap.py` 裸 `except:` → `except Exception:`（只跳过未知元素符号的原语义不变）。/ Bare `except:` narrowed to `except Exception`. |
+
+**有意不做（记录在案）/ Deliberately not done:** LMDB 的 pickle 存储格式不变（与已有数据集/缓存兼容），因此仍只能打开可信来源的 LMDB（见 `src/utils/lmdb_utils.py` 文档）；不做全仓格式化（`black` 重排版会制造巨大 diff 且无功能收益）；`requirements.txt` 的训练依赖不逐一锁版本（训练环境按 CUDA 手工安装，锁错版本的风险大于收益，测试依赖已锁关键版本）。
+
+**Deliberately not done:** the pickle-based LMDB storage format is unchanged for compatibility with existing datasets/caches, so only open LMDBs from trusted sources (see `src/utils/lmdb_utils.py`); no whole-repo reformat (huge diff, no functional gain); training requirements stay unpinned except where it matters (test dependencies are pinned where needed), because the training environment is installed manually per CUDA stack.
+
 ## 测试与 CI / Tests and CI
 
 `tests/` 下 51 个纯 CPU 测试，不需要 GPU、检查点、数据集或 fairchem；GitHub Actions 在 Ubuntu 与 macOS 上运行。
 
-51 CPU-only tests under `tests/` need no GPU, checkpoint, dataset or fairchem; GitHub Actions runs them on Ubuntu and macOS.
+51 CPU-only tests under `tests/` need no GPU, checkpoint, dataset or fairchem; GitHub Actions runs them on Ubuntu and macOS. Round 2 adds `tests/test_hardening_round2.py` on top.
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install "numpy>=2.0,<2.3" einops einx jaxtyping "lightning==2.5.4" torchmetrics \
-  "pymatgen==2024.10.22" ase scipy pebble joblib pandas tqdm lmdb \
-  "hydra-core==1.3.2" "hydra-colorlog==1.2.0" rich rootutils pytest
+pip install -r requirements-test.txt
 python -m pytest -q tests
 ```
