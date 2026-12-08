@@ -16,10 +16,12 @@ fairchem-core==2.4.0
 jaxtyping
 joblib
 lightning==2.5.4
+lmdb
 mofchecker==0.9.6
 numpy>=2.0,<2.3
 openbabel-wheel==3.1.1.7
 pandas>=2.2.2
+p_tqdm
 pebble
 pymatgen==2024.10.22
 rdkit==2025.03.3
