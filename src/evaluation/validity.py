@@ -15,12 +15,15 @@ from pymatgen.io.ase import AseAtomsAdaptor
 
 from src.utils.mofchecker_utils import is_mof_valid, EXPECTED_CHECK_VALUES
 from src.evaluation.cell import cell_matrix, DATASETS
+from src.data.const import block_type_ids
+
+ADSORBATE = block_type_ids['ADSORBATE']
 
 # Expected keys for MOF validity checks
 EXPECTED_KEYS = list(EXPECTED_CHECK_VALUES.keys())
 
 
-def compute_validity(pred_dict, num_samples, data, remove_solvent=True, use_gt=False) -> List[Dict[str, Any]]:
+def compute_validity(pred_dict, num_samples, data, remove_adsorbate=True, use_gt=False) -> List[Dict[str, Any]]:
     """
     Computes validity for all samples in a single prediction dictionary.
     Returns a list of dictionaries with validity results for each sample.
@@ -36,8 +39,8 @@ def compute_validity(pred_dict, num_samples, data, remove_solvent=True, use_gt=F
         return [empty_result for _ in range(num_samples)]
     
     # Create mask 
-    if remove_solvent:
-        mask = pred_dict['atom_block_type'] != 3 # Ignore solvent atoms
+    if remove_adsorbate:
+        mask = pred_dict['atom_block_type'] != ADSORBATE  # Drop adsorbate atoms (framework only)
     else:
         mask = torch.ones_like(pred_dict['atom_types'], dtype=bool)
 
@@ -111,7 +114,7 @@ def main(args):
 
     # Compute validity for all predictions
     delayed_tasks = [
-        delayed(compute_validity)(pred_dict, args.num_samples, args.data, args.remove_solvent, args.use_gt)
+        delayed(compute_validity)(pred_dict, args.num_samples, args.data, args.remove_adsorbate, args.use_gt)
         for pred_dict in prediction_list
     ] 
     results = Parallel(n_jobs=args.num_cpus, verbose=10)(tqdm(delayed_tasks, desc="Computing Validity")) # List[List[Dict]]
@@ -148,7 +151,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--pred_dir', type=str, required=True)
     parser.add_argument('--data', type=str, required=True, choices=DATASETS)
-    parser.add_argument('--keep_solvent', action='store_false', dest='remove_solvent') # default: solvent removed
+    parser.add_argument('--keep_adsorbate', '--keep_solvent', action='store_false', dest='remove_adsorbate',
+                        help='Keep adsorbate atoms (block type ADSORBATE); by default they are dropped. '
+                             '--keep_solvent is the old, misleading name of this flag.')
     parser.add_argument('--use_gt', action='store_true') # default: use predictions
     parser.add_argument('--num_samples', type=int, default=None)
     parser.add_argument('--num_cpus', type=int, default=16) # NOTE: Do not set too high (zeopp crashes)
